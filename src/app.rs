@@ -4,6 +4,7 @@ use cosmic::cosmic_config::{self, CosmicConfigEntry};
 use cosmic::iced::{window::Id, Limits};
 use cosmic::prelude::*;
 use cosmic::{widget, Element};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Style { Cosmic, Macos, Windows, Gnome }
@@ -44,6 +45,7 @@ pub struct AppModel {
     config: Config,
     config_handler: Option<cosmic_config::Config>,
     config_status: Option<String>,
+    clock_text: String,
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +57,11 @@ pub enum Message {
     ToggleClock(bool),
     ToggleWorkspaces(bool),
     ToggleCompactIcons(bool),
+    Tick,
+}
+
+fn current_local_time() -> String {
+    chrono::Local::now().format("%H:%M").to_string()
 }
 
 impl cosmic::Application for AppModel {
@@ -89,11 +96,16 @@ impl cosmic::Application for AppModel {
             config,
             config_handler,
             config_status: None,
+            clock_text: current_local_time(),
             ..Default::default()
         }, Task::none())
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
+
+    fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
+        cosmic::iced::time::every(Duration::from_secs(15)).map(|_| Message::Tick)
+    }
 
     fn view(&self) -> Element<'_, Message> {
         self.core.applet.icon_button("view-grid-symbolic")
@@ -159,14 +171,14 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
             .push(widget::divider::horizontal::default())
-            .push(panel_preview(&self.config));
+            .push(panel_preview(&self.config, &self.clock_text));
 
         if let Some(status) = &self.config_status {
             content = content.push(widget::text(status.clone()).size(10));
         }
 
         content = content
-            .push(widget::text("This is a static structure preview; application launching and live desktop status are not connected yet.").size(10))
+            .push(widget::text("The clock is live. Application launching, workspace switching and system status are not connected yet.").size(10))
             .spacing(10);
         self.core.applet.popup_container(content).into()
     }
@@ -199,6 +211,7 @@ impl cosmic::Application for AppModel {
             Message::ToggleClock(value) => self.config.show_clock = value,
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
+            Message::Tick => self.clock_text = current_local_time(),
         }
 
         if should_save {
