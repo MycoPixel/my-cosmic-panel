@@ -67,7 +67,7 @@ fn preview_bar(
 
     if show_workspaces {
         if has_component {
-            bar = bar.push(separator());
+            bar = bar.push(separator(style));
         }
         bar = bar.push(workspaces());
         has_component = true;
@@ -75,7 +75,7 @@ fn preview_bar(
 
     if show_clock {
         if has_component {
-            bar = bar.push(separator());
+            bar = bar.push(separator(style));
         }
         bar = bar.push(clock(clock_text));
         has_component = true;
@@ -83,7 +83,7 @@ fn preview_bar(
 
     if show_status {
         if has_component {
-            bar = bar.push(separator());
+            bar = bar.push(separator(style));
         }
         bar = bar.push(status_area());
     }
@@ -126,6 +126,7 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
                 config.show_clock,
                 true,
                 clock_text,
+                style,
             ));
         }
         _ => {
@@ -150,6 +151,7 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
                     false,
                     false,
                     clock_text,
+                    style,
                 ));
         }
     }
