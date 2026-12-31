@@ -148,14 +148,33 @@ fn dock_label(style: &str) -> &'static str {
 }
 
 fn dock_preview(config: &Config, clock_text: &str, style: &str) -> Element<'static, Message> {
-    // A real container surface replaces the previous text-only frame.
-    let contents = widget::row(vec![])
-        .push(launcher(style))
-        .push(separator(style))
-        .push(applications(config.compact_icons, style))
-        .spacing(bar_spacing(style));
+    let mut contents = widget::row(vec![]).push(launcher(style));
+    let mut has_component = true;
 
-    let dock_surface = widget::container(contents)
+    if config.compact_icons || !config.compact_icons {
+        if has_component {
+            contents = contents.push(separator(style));
+        }
+        contents = contents.push(applications(config.compact_icons, style));
+        has_component = true;
+    }
+
+    if config.show_workspaces {
+        if has_component {
+            contents = contents.push(separator(style));
+        }
+        contents = contents.push(workspaces(style));
+        has_component = true;
+    }
+
+    if config.show_clock {
+        if has_component {
+            contents = contents.push(separator(style));
+        }
+        contents = contents.push(clock(clock_text));
+    }
+
+    let dock_surface = widget::container(contents.spacing(bar_spacing(style)))
         .padding(surface_padding(style));
 
     widget::column(vec![])
