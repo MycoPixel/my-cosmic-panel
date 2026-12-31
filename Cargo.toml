@@ -2,6 +2,7 @@
 name = "my-cosmic-panel"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.93"
 license = "GPL-2.0-or-later"
 description = "A configurable native panel and dock applet for COSMIC Desktop"
 repository = "https://github.com/MycoPixel/my-cosmic-panel"
