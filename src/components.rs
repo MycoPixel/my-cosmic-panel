@@ -1,8 +1,8 @@
 use crate::{app::Message, config::Config};
 use cosmic::{widget, Element};
 
-// Shared building blocks for panel and dock layouts. The clock receives live
-// local time; launcher, applications, workspaces and status remain placeholders.
+// Shared preview components. Only the clock is connected to live system data;
+// the other labels are illustrative placeholders for future integrations.
 fn launcher(style: &str) -> Element<'static, Message> {
     let label = match style {
         "macos" => "◉",
@@ -70,6 +70,15 @@ fn bar_spacing(style: &str) -> u16 {
     }
 }
 
+fn surface_padding(style: &str) -> u16 {
+    match style {
+        "macos" => 12,
+        "windows" => 6,
+        "gnome" => 10,
+        _ => 8,
+    }
+}
+
 fn preview_bar(
     label: &'static str,
     compact_icons: bool,
@@ -120,70 +129,52 @@ fn preview_bar(
         bar = bar.push(status_area(style));
     }
 
+    let surface = widget::container(bar.spacing(bar_spacing(style)))
+        .padding(surface_padding(style));
+
     widget::column(vec![])
         .push(widget::text(label).size(10))
-        .push(bar.spacing(bar_spacing(style)))
+        .push(surface)
         .into()
 }
 
-fn dock_frame(style: &str) -> (&'static str, &'static str, &'static str) {
+fn dock_label(style: &str) -> &'static str {
     match style {
-        "macos" => (
-            "DOCK · CENTERED",
-            "╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮",
-            "╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯",
-        ),
-        "windows" => (
-            "TASKBAR · COMPACT",
-            "┌────────────────────────────┐",
-            "└────────────────────────────┘",
-        ),
-        "gnome" => (
-            "DASH · FLOATING",
-            "────────────────────────────",
-            "────────────────────────────",
-        ),
-        _ => (
-            "DOCK · COSMIC",
-            "╭────────────────────────────╮",
-            "╰────────────────────────────╯",
-        ),
+        "macos" => "DOCK · CENTERED",
+        "windows" => "TASKBAR · COMPACT",
+        "gnome" => "DASH · FLOATING",
+        _ => "DOCK · COSMIC",
     }
 }
 
 fn dock_preview(config: &Config, clock_text: &str, style: &str) -> Element<'static, Message> {
-    // This is a style-aware visual representation, not a live desktop dock.
-    let (title, top, bottom) = dock_frame(style);
+    // A real container surface replaces the previous text-only frame.
+    let contents = widget::row(vec![])
+        .push(launcher(style))
+        .push(separator(style))
+        .push(applications(config.compact_icons, style))
+        .spacing(bar_spacing(style));
+
+    let dock_surface = widget::container(contents)
+        .padding(surface_padding(style));
+
     widget::column(vec![])
-        .push(widget::text(title).size(10))
-        .push(widget::text(top).size(11))
-        .push(preview_bar(
-            " ",
-            config.compact_icons,
-            true,
-            true,
-            false,
-            false,
-            false,
-            clock_text,
-            style,
-        ))
-        .push(widget::text(bottom).size(11))
-        .spacing(2)
+        .push(widget::text(dock_label(style)).size(10))
+        .push(dock_surface)
         .into()
 }
 
 fn style_description(style: &str) -> &'static str {
     match style {
-        "macos" => "macOS · spacious labels and rounded dock language",
-        "windows" => "Windows · grouped controls and clear separators",
-        "gnome" => "GNOME · minimal labels and open spacing",
-        _ => "COSMIC · native-inspired labels and separators",
+        "macos" => "macOS · spacious controls and centered dock",
+        "windows" => "Windows · compact groups and strong separators",
+        "gnome" => "GNOME · minimal controls and open spacing",
+        _ => "COSMIC · native-inspired controls and spacing",
     }
 }
 
-/// Displays distinct panel and dock compositions. The clock is live; other
-/// system integrations will be connected in later stages.
+/// Shows panel and dock surfaces. The clock is live; other system
+/// integrations will be connected in later stages.
 pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Message> {
     let style = config.style.as_str();
     let mut preview = widget::column(vec![])
