@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=My Cosmic Panel
+Comment=Configurable panel and dock applet for COSMIC
+Type=Application
+Icon=preferences-desktop-display
+Exec=my-cosmic-panel
+Terminal=false
+StartupNotify=true
+Categories=COSMIC;
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
