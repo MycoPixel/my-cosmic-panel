@@ -28,8 +28,14 @@ fn status_area() -> Element<'static, Message> {
     widget::text("Network · Power").size(11).into()
 }
 
-fn separator() -> Element<'static, Message> {
-    widget::text("│").size(12).into()
+fn separator(style: &str) -> Element<'static, Message> {
+    let symbol = match style {
+        "macos" => "•",
+        "gnome" => "·",
+        "windows" => "│",
+        _ => "│",
+    };
+    widget::text(symbol).size(12).into()
 }
 
 fn preview_bar(
@@ -41,6 +47,7 @@ fn preview_bar(
     show_clock: bool,
     show_status: bool,
     clock_text: &str,
+    style: &str,
 ) -> Element<'static, Message> {
     let mut bar = widget::row(vec![]);
     let mut has_component = false;
@@ -52,7 +59,7 @@ fn preview_bar(
 
     if show_applications {
         if has_component {
-            bar = bar.push(separator());
+            bar = bar.push(separator(style));
         }
         bar = bar.push(applications(compact_icons));
         has_component = true;
@@ -90,9 +97,10 @@ fn preview_bar(
 /// Displays the selected layout. The clock is live; other system integrations
 /// will be connected in later stages.
 pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Message> {
+    let style = config.style.as_str();
     let mut preview = widget::column(vec![])
         .push(widget::text("LAYOUT PREVIEW").size(12))
-        .push(widget::text("Shared panel and dock components").size(10));
+        .push(widget::text(match style { "macos" => "macOS · rounded visual language", "windows" => "Windows · segmented visual language", "gnome" => "GNOME · minimal visual language", _ => "COSMIC · native visual language" }).size(10));
 
     match config.mode.as_str() {
         "panel" => {
@@ -105,6 +113,7 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
                 config.show_clock,
                 true,
                 clock_text,
+                style,
             ));
         }
         "dock" => {
@@ -130,6 +139,7 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
                     config.show_clock,
                     true,
                     clock_text,
+                    style,
                 ))
                 .push(preview_bar(
                     "DOCK",
