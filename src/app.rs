@@ -66,7 +66,7 @@ impl cosmic::Application for AppModel {
     fn init(core: cosmic::Core, _flags: ()) -> (Self, Task<cosmic::Action<Message>>) {
         let config = cosmic_config::Config::new(Self::APP_ID, Config::VERSION)
             .ok()
-            .and_then(|context| Config::get_entry(&context).ok().map(|(_, value)| value))
+            .and_then(|context| Config::get_entry(&context).ok())
             .unwrap_or_default();
         (Self { core, config, ..Default::default() }, Task::none())
     }
@@ -82,18 +82,18 @@ impl cosmic::Application for AppModel {
     fn view_window(&self, _id: Id) -> Element<'_, Message> {
         let style = Style::from_id(&self.config.style);
         let mode = Mode::from_id(&self.config.mode);
-        let styles = widget::row()
+        let styles = widget::row(vec![])
             .push(widget::button::text("COSMIC").on_press(Message::SelectStyle(Style::Cosmic)))
             .push(widget::button::text("macOS").on_press(Message::SelectStyle(Style::Macos)))
             .push(widget::button::text("Windows").on_press(Message::SelectStyle(Style::Windows)))
             .push(widget::button::text("GNOME").on_press(Message::SelectStyle(Style::Gnome)))
             .spacing(4);
-        let modes = widget::row()
+        let modes = widget::row(vec![])
             .push(widget::button::text("Hybrid").on_press(Message::SelectMode(Mode::Hybrid)))
             .push(widget::button::text("Dock").on_press(Message::SelectMode(Mode::Dock)))
             .push(widget::button::text("Panel").on_press(Message::SelectMode(Mode::Panel)))
             .spacing(4);
-        let content = widget::column()
+        let content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
             .push(widget::text("Hybrid panel and dock · prototype").size(11))
             .push(widget::divider::horizontal::default())
