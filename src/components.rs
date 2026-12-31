@@ -1,9 +1,8 @@
 use crate::{app::Message, config::Config};
 use cosmic::{widget, Element};
 
-// These small views are deliberately presentation-only for now. They give the
-// panel and dock layouts a shared set of building blocks without pretending to
-// launch apps or read live desktop state.
+// Shared building blocks for panel and dock layouts. The clock receives live
+// local time; launcher, applications, workspaces and status remain placeholders.
 fn launcher() -> Element<'static, Message> {
     widget::text("Launcher").size(11).into()
 }
@@ -21,8 +20,8 @@ fn workspaces() -> Element<'static, Message> {
     widget::text("Workspace 1 · 2 · 3").size(11).into()
 }
 
-fn clock() -> Element<'static, Message> {
-    widget::text("Clock").size(11).into()
+fn clock(time: &str) -> Element<'static, Message> {
+    widget::text(time.to_string()).size(11).into()
 }
 
 fn status_area() -> Element<'static, Message> {
@@ -41,6 +40,7 @@ fn preview_bar(
     show_workspaces: bool,
     show_clock: bool,
     show_status: bool,
+    clock_text: &str,
 ) -> Element<'static, Message> {
     let mut bar = widget::row(vec![]);
     let mut has_component = false;
@@ -70,7 +70,7 @@ fn preview_bar(
         if has_component {
             bar = bar.push(separator());
         }
-        bar = bar.push(clock());
+        bar = bar.push(clock(clock_text));
         has_component = true;
     }
 
@@ -87,9 +87,9 @@ fn preview_bar(
         .into()
 }
 
-/// Displays a static structural preview based on the selected layout mode.
-/// The controls are not yet connected to live applications or desktop state.
-pub fn panel_preview(config: &Config) -> Element<'static, Message> {
+/// Displays the selected layout. The clock is live; other system integrations
+/// will be connected in later stages.
+pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Message> {
     let mut preview = widget::column(vec![])
         .push(widget::text("LAYOUT PREVIEW").size(12))
         .push(widget::text("Shared panel and dock components").size(10));
@@ -104,6 +104,7 @@ pub fn panel_preview(config: &Config) -> Element<'static, Message> {
                 config.show_workspaces,
                 config.show_clock,
                 true,
+                clock_text,
             ));
         }
         "dock" => {
@@ -115,6 +116,7 @@ pub fn panel_preview(config: &Config) -> Element<'static, Message> {
                 config.show_workspaces,
                 config.show_clock,
                 true,
+                clock_text,
             ));
         }
         _ => {
@@ -127,6 +129,7 @@ pub fn panel_preview(config: &Config) -> Element<'static, Message> {
                     config.show_workspaces,
                     config.show_clock,
                     true,
+                    clock_text,
                 ))
                 .push(preview_bar(
                     "DOCK",
@@ -136,6 +139,7 @@ pub fn panel_preview(config: &Config) -> Element<'static, Message> {
                     false,
                     false,
                     false,
+                    clock_text,
                 ));
         }
     }
