@@ -94,8 +94,30 @@ fn preview_bar(
         .into()
 }
 
-/// Displays the selected layout. The clock is live; other system integrations
-/// will be connected in later stages.
+fn dock_preview(config: &Config, clock_text: &str, style: &str) -> Element<'static, Message> {
+    // A framed, compact representation distinguishes the dock from the
+    // continuous system panel. This is a visual preview, not a live dock.
+    widget::column(vec![])
+        .push(widget::text("DOCK · FLOATING").size(10))
+        .push(widget::text("╭────────────────────────────╮").size(11))
+        .push(preview_bar(
+            " ",
+            config.compact_icons,
+            true,
+            true,
+            false,
+            false,
+            false,
+            clock_text,
+            style,
+        ))
+        .push(widget::text("╰────────────────────────────╯").size(11))
+        .spacing(2)
+        .into()
+}
+
+/// Displays distinct panel and dock compositions. The clock is live; other
+/// system integrations will be connected in later stages.
 pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Message> {
     let style = config.style.as_str();
     let mut preview = widget::column(vec![])
@@ -105,7 +127,7 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
     match config.mode.as_str() {
         "panel" => {
             preview = preview.push(preview_bar(
-                "PANEL",
+                "PANEL · FULL WIDTH",
                 config.compact_icons,
                 true,
                 true,
@@ -117,22 +139,12 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
             ));
         }
         "dock" => {
-            preview = preview.push(preview_bar(
-                "DOCK",
-                config.compact_icons,
-                true,
-                true,
-                config.show_workspaces,
-                config.show_clock,
-                true,
-                clock_text,
-                style,
-            ));
+            preview = preview.push(dock_preview(config, clock_text, style));
         }
         _ => {
             preview = preview
                 .push(preview_bar(
-                    "PANEL",
+                    "PANEL · FULL WIDTH",
                     config.compact_icons,
                     false,
                     false,
@@ -142,17 +154,7 @@ pub fn panel_preview(config: &Config, clock_text: &str) -> Element<'static, Mess
                     clock_text,
                     style,
                 ))
-                .push(preview_bar(
-                    "DOCK",
-                    config.compact_icons,
-                    true,
-                    true,
-                    false,
-                    false,
-                    false,
-                    clock_text,
-                    style,
-                ));
+                .push(dock_preview(config, clock_text, style));
         }
     }
 
