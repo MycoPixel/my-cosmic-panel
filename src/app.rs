@@ -104,7 +104,7 @@ impl cosmic::Application for AppModel {
     fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        cosmic::iced::time::every(Duration::from_secs(15)).map(|_| Message::Tick)
+        cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick)
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -211,7 +211,12 @@ impl cosmic::Application for AppModel {
             Message::ToggleClock(value) => self.config.show_clock = value,
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
-            Message::Tick => self.clock_text = current_local_time(),
+            Message::Tick => {
+                let now = current_local_time();
+                if self.clock_text != now {
+                    self.clock_text = now;
+                }
+            }
         }
 
         if should_save {
