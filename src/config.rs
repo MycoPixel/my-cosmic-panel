@@ -1,0 +1,23 @@
+use cosmic::cosmic_config::cosmic_config_derive::CosmicConfigEntry;
+
+#[derive(Debug, Clone, CosmicConfigEntry, PartialEq, Eq)]
+#[version = 1]
+pub struct Config {
+    pub style: String,
+    pub mode: String,
+    pub show_clock: bool,
+    pub show_workspaces: bool,
+    pub compact_icons: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            style: "cosmic".into(),
+            mode: "hybrid".into(),
+            show_clock: true,
+            show_workspaces: true,
+            compact_icons: false,
+        }
+    }
+}
