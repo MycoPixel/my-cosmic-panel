@@ -1,3 +1,4 @@
+use crate::components::panel_preview;
 use crate::config::Config;
 use cosmic::cosmic_config::{self, CosmicConfigEntry};
 use cosmic::iced::{window::Id, Limits};
@@ -156,14 +157,16 @@ impl cosmic::Application for AppModel {
             .push(widget::divider::horizontal::default())
             .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
-            .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)));
+            .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
+            .push(widget::divider::horizontal::default())
+            .push(panel_preview(&self.config));
 
         if let Some(status) = &self.config_status {
             content = content.push(widget::text(status.clone()).size(10));
         }
 
         content = content
-            .push(widget::text("Selected appearance is previewed in these controls. Full panel and dock styling is still in development.").size(10))
+            .push(widget::text("This is a static structure preview; application launching and live desktop status are not connected yet.").size(10))
             .spacing(10);
         self.core.applet.popup_container(content).into()
     }

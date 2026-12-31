@@ -1,4 +1,5 @@
 mod app;
+mod components;
 mod config;
 
 fn main() -> cosmic::iced::Result {
