@@ -1,14 +1,14 @@
 [package]
 name = "my-cosmic-panel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.93"
 license = "GPL-2.0-or-later"
-description = "A configurable native panel and dock applet for COSMIC Desktop"
+description = "A hybrid configurable panel and dock for COSMIC Desktop"
 repository = "https://github.com/MycoPixel/my-cosmic-panel"
 
 [dependencies]
-tokio = { version = "1.52", features = ["full"] }
+tokio = { version = "1.52.0", features = ["full"] }
 
 [dependencies.libcosmic]
 git = "https://github.com/pop-os/libcosmic.git"
