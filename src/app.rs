@@ -104,19 +104,47 @@ impl cosmic::Application for AppModel {
         let style = Style::from_id(&self.config.style);
         let mode = Mode::from_id(&self.config.mode);
         let styles = widget::row(vec![])
-            .push(widget::button::text("COSMIC").on_press(Message::SelectStyle(Style::Cosmic)))
-            .push(widget::button::text("macOS").on_press(Message::SelectStyle(Style::Macos)))
-            .push(widget::button::text("Windows").on_press(Message::SelectStyle(Style::Windows)))
-            .push(widget::button::text("GNOME").on_press(Message::SelectStyle(Style::Gnome)))
+            .push(if style == Style::Cosmic {
+                widget::button::suggested("✓ COSMIC").on_press(Message::SelectStyle(Style::Cosmic))
+            } else {
+                widget::button::text("COSMIC").on_press(Message::SelectStyle(Style::Cosmic))
+            })
+            .push(if style == Style::Macos {
+                widget::button::suggested("✓ macOS").on_press(Message::SelectStyle(Style::Macos))
+            } else {
+                widget::button::text("macOS").on_press(Message::SelectStyle(Style::Macos))
+            })
+            .push(if style == Style::Windows {
+                widget::button::suggested("✓ Windows").on_press(Message::SelectStyle(Style::Windows))
+            } else {
+                widget::button::text("Windows").on_press(Message::SelectStyle(Style::Windows))
+            })
+            .push(if style == Style::Gnome {
+                widget::button::suggested("✓ GNOME").on_press(Message::SelectStyle(Style::Gnome))
+            } else {
+                widget::button::text("GNOME").on_press(Message::SelectStyle(Style::Gnome))
+            })
             .spacing(4);
         let modes = widget::row(vec![])
-            .push(widget::button::text("Hybrid").on_press(Message::SelectMode(Mode::Hybrid)))
-            .push(widget::button::text("Dock").on_press(Message::SelectMode(Mode::Dock)))
-            .push(widget::button::text("Panel").on_press(Message::SelectMode(Mode::Panel)))
+            .push(if mode == Mode::Hybrid {
+                widget::button::suggested("✓ Hybrid").on_press(Message::SelectMode(Mode::Hybrid))
+            } else {
+                widget::button::text("Hybrid").on_press(Message::SelectMode(Mode::Hybrid))
+            })
+            .push(if mode == Mode::Dock {
+                widget::button::suggested("✓ Dock").on_press(Message::SelectMode(Mode::Dock))
+            } else {
+                widget::button::text("Dock").on_press(Message::SelectMode(Mode::Dock))
+            })
+            .push(if mode == Mode::Panel {
+                widget::button::suggested("✓ Panel").on_press(Message::SelectMode(Mode::Panel))
+            } else {
+                widget::button::text("Panel").on_press(Message::SelectMode(Mode::Panel))
+            })
             .spacing(4);
         let mut content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
-            .push(widget::text("Hybrid panel and dock · prototype").size(11))
+            .push(widget::text(format!("{} layout · {} appearance", mode.label(), style.label())).size(11))
             .push(widget::divider::horizontal::default())
             .push(widget::text("VISUAL STYLE").size(12))
             .push(styles)
@@ -135,7 +163,7 @@ impl cosmic::Application for AppModel {
         }
 
         content = content
-            .push(widget::text("Window tracking and independent dock rendering are not implemented yet.").size(10))
+            .push(widget::text("Selected appearance is previewed in these controls. Full panel and dock styling is still in development.").size(10))
             .spacing(10);
         self.core.applet.popup_container(content).into()
     }
