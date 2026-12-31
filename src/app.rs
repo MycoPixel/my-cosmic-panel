@@ -3,7 +3,7 @@ use cosmic::prelude::*;
 use cosmic::{widget, Element};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Layout {
+pub enum Layout {
     #[default]
     Dock,
     Taskbar,
