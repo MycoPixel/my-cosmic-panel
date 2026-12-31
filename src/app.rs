@@ -5,7 +5,7 @@ use cosmic::prelude::*;
 use cosmic::{widget, Element};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Style { Cosmic, Macos, Windows, Gnome }
+pub enum Style { Cosmic, Macos, Windows, Gnome }
 
 impl Style {
     const ALL: [Self; 4] = [Self::Cosmic, Self::Macos, Self::Windows, Self::Gnome];
@@ -21,7 +21,7 @@ impl Style {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode { Hybrid, Dock, Panel }
+pub enum Mode { Hybrid, Dock, Panel }
 
 impl Mode {
     const ALL: [Self; 3] = [Self::Hybrid, Self::Dock, Self::Panel];
