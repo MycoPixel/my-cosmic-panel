@@ -44,7 +44,7 @@ pub struct AppModel {
 }
 
 #[derive(Debug, Clone)]
-enum Message {
+pub enum Message {
     TogglePopup,
     PopupClosed(Id),
     SelectStyle(Style),
