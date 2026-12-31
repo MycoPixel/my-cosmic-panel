@@ -41,6 +41,8 @@ pub struct AppModel {
     core: cosmic::Core,
     popup: Option<Id>,
     config: Config,
+    config_handler: Option<cosmic_config::Config>,
+    config_status: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -64,11 +66,30 @@ impl cosmic::Application for AppModel {
     fn core_mut(&mut self) -> &mut cosmic::Core { &mut self.core }
 
     fn init(core: cosmic::Core, _flags: ()) -> (Self, Task<cosmic::Action<Message>>) {
-        let config = cosmic_config::Config::new(Self::APP_ID, Config::VERSION)
-            .ok()
-            .and_then(|context| Config::get_entry(&context).ok())
-            .unwrap_or_default();
-        (Self { core, config, ..Default::default() }, Task::none())
+        let (config_handler, config) = match cosmic_config::Config::new(Self::APP_ID, Config::VERSION) {
+            Ok(context) => {
+                let config = match Config::get_entry(&context) {
+                    Ok(config) => config,
+                    Err((errors, config)) => {
+                        eprintln!("My Cosmic Panel: errors loading configuration: {errors:?}");
+                        config
+                    }
+                };
+                (Some(context), config)
+            }
+            Err(error) => {
+                eprintln!("My Cosmic Panel: could not initialize configuration: {error}");
+                (None, Config::default())
+            }
+        };
+
+        (Self {
+            core,
+            config,
+            config_handler,
+            config_status: None,
+            ..Default::default()
+        }, Task::none())
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
@@ -93,7 +114,7 @@ impl cosmic::Application for AppModel {
             .push(widget::button::text("Dock").on_press(Message::SelectMode(Mode::Dock)))
             .push(widget::button::text("Panel").on_press(Message::SelectMode(Mode::Panel)))
             .spacing(4);
-        let content = widget::column(vec![])
+        let mut content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
             .push(widget::text("Hybrid panel and dock · prototype").size(11))
             .push(widget::divider::horizontal::default())
@@ -107,13 +128,28 @@ impl cosmic::Application for AppModel {
             .push(widget::divider::horizontal::default())
             .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
-            .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
+            .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)));
+
+        if let Some(status) = &self.config_status {
+            content = content.push(widget::text(status.clone()).size(10));
+        }
+
+        content = content
             .push(widget::text("Window tracking and independent dock rendering are not implemented yet.").size(10))
             .spacing(10);
         self.core.applet.popup_container(content).into()
     }
 
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
+        let should_save = matches!(
+            &message,
+            Message::SelectStyle(_)
+                | Message::SelectMode(_)
+                | Message::ToggleClock(_)
+                | Message::ToggleWorkspaces(_)
+                | Message::ToggleCompactIcons(_)
+        );
+
         match message {
             Message::TogglePopup => {
                 return if let Some(id) = self.popup.take() {
@@ -133,6 +169,20 @@ impl cosmic::Application for AppModel {
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
         }
+
+        if should_save {
+            self.config_status = Some(match self.config_handler.as_ref() {
+                Some(handler) => match self.config.write_entry(handler) {
+                    Ok(()) => "Settings saved".to_string(),
+                    Err(error) => {
+                        eprintln!("My Cosmic Panel: could not save configuration: {error}");
+                        format!("Could not save settings: {error}")
+                    }
+                },
+                None => "Settings changed, but COSMIC configuration is unavailable".to_string(),
+            });
+        }
+
         Task::none()
     }
 
