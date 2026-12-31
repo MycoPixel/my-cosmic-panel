@@ -1,22 +1,38 @@
+use crate::config::Config;
+use cosmic::cosmic_config::{self, CosmicConfigEntry};
 use cosmic::iced::{window::Id, Limits};
 use cosmic::prelude::*;
 use cosmic::{widget, Element};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Layout {
-    #[default]
-    Dock,
-    Taskbar,
-    Compact,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Style { Cosmic, Macos, Windows, Gnome }
+
+impl Style {
+    const ALL: [Self; 4] = [Self::Cosmic, Self::Macos, Self::Windows, Self::Gnome];
+    fn id(self) -> &'static str {
+        match self { Self::Cosmic => "cosmic", Self::Macos => "macos", Self::Windows => "windows", Self::Gnome => "gnome" }
+    }
+    fn label(self) -> &'static str {
+        match self { Self::Cosmic => "COSMIC", Self::Macos => "macOS", Self::Windows => "Windows", Self::Gnome => "GNOME" }
+    }
+    fn from_id(id: &str) -> Self {
+        Self::ALL.into_iter().find(|v| v.id() == id).unwrap_or(Self::Cosmic)
+    }
 }
 
-impl Layout {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode { Hybrid, Dock, Panel }
+
+impl Mode {
+    const ALL: [Self; 3] = [Self::Hybrid, Self::Dock, Self::Panel];
+    fn id(self) -> &'static str {
+        match self { Self::Hybrid => "hybrid", Self::Dock => "dock", Self::Panel => "panel" }
+    }
     fn label(self) -> &'static str {
-        match self {
-            Self::Dock => "Dock",
-            Self::Taskbar => "Taskbar",
-            Self::Compact => "Compact",
-        }
+        match self { Self::Hybrid => "Hybrid", Self::Dock => "Dock only", Self::Panel => "Panel only" }
+    }
+    fn from_id(id: &str) -> Self {
+        Self::ALL.into_iter().find(|v| v.id() == id).unwrap_or(Self::Hybrid)
     }
 }
 
@@ -24,65 +40,77 @@ impl Layout {
 pub struct AppModel {
     core: cosmic::Core,
     popup: Option<Id>,
-    layout: Layout,
-    show_clock: bool,
-    show_workspaces: bool,
+    config: Config,
 }
 
 #[derive(Debug, Clone)]
-pub enum Message {
+enum Message {
     TogglePopup,
     PopupClosed(Id),
-    SetLayout(Layout),
+    SelectStyle(Style),
+    SelectMode(Mode),
     ToggleClock(bool),
     ToggleWorkspaces(bool),
+    ToggleCompactIcons(bool),
 }
 
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
     type Flags = ();
     type Message = Message;
-
     const APP_ID: &'static str = "com.mycopixel.MyCosmicPanel";
 
-    fn core(&self) -> &cosmic::Core {
-        &self.core
-    }
-
-    fn core_mut(&mut self) -> &mut cosmic::Core {
-        &mut self.core
-    }
+    fn core(&self) -> &cosmic::Core { &self.core }
+    fn core_mut(&mut self) -> &mut cosmic::Core { &mut self.core }
 
     fn init(core: cosmic::Core, _flags: ()) -> (Self, Task<cosmic::Action<Message>>) {
-        (Self { core, show_clock: true, show_workspaces: true, ..Default::default() }, Task::none())
+        let config = cosmic_config::Config::new(Self::APP_ID, Config::VERSION)
+            .ok()
+            .and_then(|context| Config::get_entry(&context).ok().map(|(_, value)| value))
+            .unwrap_or_default();
+        (Self { core, config, ..Default::default() }, Task::none())
     }
 
-    fn on_close_requested(&self, id: Id) -> Option<Message> {
-        Some(Message::PopupClosed(id))
-    }
+    fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
 
     fn view(&self) -> Element<'_, Message> {
-        self.core.applet.icon_button("preferences-desktop-display-symbolic")
+        self.core.applet.icon_button("view-grid-symbolic")
             .on_press(Message::TogglePopup)
             .into()
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Message> {
-        let layout = widget::column()
-            .push(widget::text("MY COSMIC PANEL").size(16))
-            .push(widget::text("Choose your panel layout").size(12))
-            .push(widget::row()
-                .push(widget::button::text(self.layout.label_for(Layout::Dock)).on_press(Message::SetLayout(Layout::Dock)))
-                .push(widget::button::text(self.layout.label_for(Layout::Taskbar)).on_press(Message::SetLayout(Layout::Taskbar)))
-                .push(widget::button::text(self.layout.label_for(Layout::Compact)).on_press(Message::SetLayout(Layout::Compact)))
-                .spacing(6))
+        let style = Style::from_id(&self.config.style);
+        let mode = Mode::from_id(&self.config.mode);
+        let styles = widget::row()
+            .push(widget::button::text("COSMIC").on_press(Message::SelectStyle(Style::Cosmic)))
+            .push(widget::button::text("macOS").on_press(Message::SelectStyle(Style::Macos)))
+            .push(widget::button::text("Windows").on_press(Message::SelectStyle(Style::Windows)))
+            .push(widget::button::text("GNOME").on_press(Message::SelectStyle(Style::Gnome)))
+            .spacing(4);
+        let modes = widget::row()
+            .push(widget::button::text("Hybrid").on_press(Message::SelectMode(Mode::Hybrid)))
+            .push(widget::button::text("Dock").on_press(Message::SelectMode(Mode::Dock)))
+            .push(widget::button::text("Panel").on_press(Message::SelectMode(Mode::Panel)))
+            .spacing(4);
+        let content = widget::column()
+            .push(widget::text("MY COSMIC PANEL").size(17))
+            .push(widget::text("Hybrid panel and dock · prototype").size(11))
             .push(widget::divider::horizontal::default())
-            .push(widget::settings::item("Show clock", widget::toggler(self.show_clock).on_toggle(Message::ToggleClock)))
-            .push(widget::settings::item("Workspace switcher", widget::toggler(self.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
-            .push(widget::text("More dock and taskbar features are coming.").size(11))
-            .spacing(12);
-
-        self.core.applet.popup_container(layout).into()
+            .push(widget::text("VISUAL STYLE").size(12))
+            .push(styles)
+            .push(widget::text(format!("Selected: {}", style.label())).size(11))
+            .push(widget::divider::horizontal::default())
+            .push(widget::text("LAYOUT MODE").size(12))
+            .push(modes)
+            .push(widget::text(format!("Selected: {}", mode.label())).size(11))
+            .push(widget::divider::horizontal::default())
+            .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
+            .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
+            .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
+            .push(widget::text("Window tracking and independent dock rendering are not implemented yet.").size(10))
+            .spacing(10);
+        self.core.applet.popup_container(content).into()
     }
 
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
@@ -93,32 +121,20 @@ impl cosmic::Application for AppModel {
                 } else {
                     let id = Id::unique();
                     self.popup = Some(id);
-                    let mut settings = self.core.applet.get_popup_settings(
-                        self.core.main_window_id().unwrap(), id, None, None, None
-                    );
-                    settings.positioner.size_limits = Limits::NONE
-                        .min_width(300.0).max_width(420.0)
-                        .min_height(180.0).max_height(480.0);
+                    let mut settings = self.core.applet.get_popup_settings(self.core.main_window_id().unwrap(), id, None, None, None);
+                    settings.positioner.size_limits = Limits::NONE.min_width(320.0).max_width(480.0).min_height(240.0).max_height(560.0);
                     cosmic::iced::platform_specific::shell::wayland::commands::popup::get_popup(settings)
                 };
             }
-            Message::PopupClosed(id) => {
-                if self.popup == Some(id) { self.popup = None; }
-            }
-            Message::SetLayout(layout) => self.layout = layout,
-            Message::ToggleClock(value) => self.show_clock = value,
-            Message::ToggleWorkspaces(value) => self.show_workspaces = value,
+            Message::PopupClosed(id) => if self.popup == Some(id) { self.popup = None; },
+            Message::SelectStyle(value) => self.config.style = value.id().into(),
+            Message::SelectMode(value) => self.config.mode = value.id().into(),
+            Message::ToggleClock(value) => self.config.show_clock = value,
+            Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
+            Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
         }
         Task::none()
     }
 
-    fn style(&self) -> Option<cosmic::iced::theme::Style> {
-        Some(cosmic::applet::style())
-    }
-}
-
-impl Layout {
-    fn label_for(self, option: Self) -> String {
-        if self == option { format!("✓ {}", option.label()) } else { option.label().to_string() }
-    }
+    fn style(&self) -> Option<cosmic::iced::theme::Style> { Some(cosmic::applet::style()) }
 }
