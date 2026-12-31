@@ -1,6 +1,7 @@
-use cosmic::cosmic_config::cosmic_config_derive::CosmicConfigEntry;
+use cosmic::cosmic_config::CosmicConfigEntry;
+use cosmic::cosmic_config::cosmic_config_derive::CosmicConfigEntry as CosmicConfigEntryDerive;
 
-#[derive(Debug, Clone, CosmicConfigEntry, PartialEq, Eq)]
+#[derive(Debug, Clone, CosmicConfigEntryDerive, PartialEq, Eq)]
 #[version = 1]
 pub struct Config {
     pub style: String,
