@@ -23,6 +23,7 @@ pub(crate) fn applications(
     favorites: &[String],
     windows: &[WindowInfo],
     show_running_indicators: bool,
+    vertical: bool,
 ) -> Element<'static, Message> {
     // Follow the order chosen by the user in the favorites list, and do not
     // silently hide pinned applications when the dock contains more than six.
@@ -49,7 +50,7 @@ pub(crate) fn applications(
         (_, false) => 22,
     };
 
-    let mut row = widget::row(vec![]).spacing(spacing);
+    let mut items: Vec<Element<'static, Message>> = Vec::new();
     let mut count = 0;
 
     for application in visible {
@@ -81,7 +82,7 @@ pub(crate) fn applications(
 
         let button = widget::button::custom(button_content)
             .on_press(Message::LaunchApplication(application.desktop_file.clone()));
-        row = row.push(button);
+        items.push(button.into());
         count += 1;
     }
 
@@ -93,7 +94,17 @@ pub(crate) fn applications(
         })
         .size(11)
         .into()
+    } else if vertical {
+        let mut column = widget::column(vec![]).spacing(spacing);
+        for item in items {
+            column = column.push(item);
+        }
+        column.into()
     } else {
+        let mut row = widget::row(vec![]).spacing(spacing);
+        for item in items {
+            row = row.push(item);
+        }
         row.into()
     }
 }
