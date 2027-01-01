@@ -19,7 +19,7 @@ pub(crate) fn preview(
     style: &str,
     installed_applications: &[InstalledApplication],
 ) -> Element<'static, Message> {
-    let mut contents = widget::row(vec!![])
+    let mut contents = widget::row(vec![])
         .push(launcher(style))
         .push(separator(style))
         .push(applications(installed_applications, config.compact_icons, style));
