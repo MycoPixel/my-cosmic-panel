@@ -34,7 +34,7 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 - Configurable clock, workspace-switcher and compact-icon preview options.
 - Settings loaded from and saved to `cosmic-config`.
 - Live local clock in the preview.
-- Persistent application favorites, selectable from the installed-app catalog.
+- Persistent application favorites, selectable from the full installed-app catalog with live name search and a scrollable list.
 
 The preview is not a live desktop panel or dock. The launcher, workspace labels
 and network/power indicators are illustrative placeholders. The application

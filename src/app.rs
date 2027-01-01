@@ -1,7 +1,7 @@
 use crate::components::panel_preview;
 use crate::config::Config;
 use cosmic::cosmic_config::{self, CosmicConfigEntry};
-use cosmic::iced::{window::Id, Limits};
+use cosmic::iced::{window::Id, Length, Limits};
 use cosmic::prelude::*;
 use cosmic::{widget, Element};
 use std::time::Duration;
@@ -47,6 +47,7 @@ pub struct AppModel {
     config_status: Option<String>,
     clock_text: String,
     installed_applications: Vec<crate::apps::InstalledApplication>,
+    application_search: String,
 }
 
 #[derive(Debug, Clone)]
@@ -60,6 +61,7 @@ pub enum Message {
     ToggleCompactIcons(bool),
     LaunchApplication(std::path::PathBuf),
     ToggleFavorite(String),
+    SearchApplications(String),
     Tick,
 }
 
@@ -180,13 +182,34 @@ impl cosmic::Application for AppModel {
             .push(widget::divider::horizontal::default())
             .push(widget::divider::horizontal::default())
             .push(widget::text("PIN APPLICATIONS").size(12));
-        for application in self.installed_applications.iter().take(12) {
+
+        let search_query = self.application_search.to_lowercase();
+        let mut application_rows = widget::column(vec![]).spacing(2);
+        let mut matching_count = 0;
+        for application in self.installed_applications.iter().filter(|application| {
+            search_query.is_empty() || application.name.to_lowercase().contains(&search_query)
+        }) {
             let path = application.desktop_file.to_string_lossy().into_owned();
             let pinned = self.config.favorites.contains(&path);
             let label = if pinned { format!("★ {}", application.name) } else { format!("＋ {}", application.name) };
-            content = content.push(widget::button::text(label).on_press(Message::ToggleFavorite(path)));
+            application_rows = application_rows.push(
+                widget::button::text(label).on_press(Message::ToggleFavorite(path)),
+            );
+            matching_count += 1;
         }
-        content = content.push(widget::divider::horizontal::default())
+        if matching_count == 0 {
+            application_rows = application_rows.push(widget::text("No matching applications").size(11));
+        }
+        content = content
+            .push(widget::text(format!(
+                "{} applications · {} pinned",
+                self.installed_applications.len(),
+                self.config.favorites.len()
+            )).size(10))
+            .push(widget::text_input("Search installed applications", &self.application_search)
+                .on_input(Message::SearchApplications))
+            .push(widget::scrollable(application_rows).height(Length::Fixed(180.0)))
+            .push(widget::divider::horizontal::default())
             .push(panel_preview(&self.config, &self.clock_text, &self.installed_applications));
 
         if let Some(status) = &self.config_status {
@@ -238,6 +261,7 @@ impl cosmic::Application for AppModel {
                     self.config.favorites.push(path);
                 }
             }
+            Message::SearchApplications(query) => self.application_search = query,
             Message::LaunchApplication(desktop_file) => {
                 match std::process::Command::new("gio")
                     .arg("launch")
