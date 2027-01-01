@@ -778,7 +778,8 @@ impl AppModel {
         {
             if self.config.auto_hide && surface.hidden {
                 surface.hidden = false;
-                let (top, right, bottom, left) = dock_margin(&self.config.dock_edge, false, surface.size);
+                let (top, right, bottom, left) =
+                    dock_margin(&self.config.dock_edge, false, surface.size);
                 return Some(
                     cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                         id, top, right, bottom, left,
@@ -1598,7 +1599,8 @@ impl cosmic::Application for AppModel {
                 let mut tasks = Vec::new();
                 for surface in &mut self.layer_docks {
                     surface.hidden = false;
-                    let (top, right, bottom, left) = dock_margin(&self.config.dock_edge, false, surface.size);
+                    let (top, right, bottom, left) =
+                        dock_margin(&self.config.dock_edge, false, surface.size);
                     tasks.push(
                         cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                             surface.id, top, right, bottom, left,
@@ -1760,7 +1762,8 @@ impl cosmic::Application for AppModel {
                 {
                     if self.config.auto_hide && !surface.hidden {
                         surface.hidden = true;
-                        let (top, right, bottom, left) = dock_margin(&self.config.dock_edge, true, surface.size);
+                        let (top, right, bottom, left) =
+                            dock_margin(&self.config.dock_edge, true, surface.size);
                         return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                             id, top, right, bottom, left,
                         )
