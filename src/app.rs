@@ -371,7 +371,7 @@ impl cosmic::Application for AppModel {
                 widget::button::text(format!("Remove {unavailable_favorites} unavailable favorite(s)"))
                     .on_press(Message::RemoveUnavailableFavorites)
             } else {
-                widget::text("All pinned applications are available").size(10)
+                widget::button::text("All pinned applications are available")
             })
             .push(widget::text(format!(
                 "{} applications · {} pinned",
