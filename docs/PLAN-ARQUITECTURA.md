@@ -93,7 +93,7 @@ Trabajo:
 
 Trabajo:
 - Crear una ventana de ajustes independiente, separada del popup del applet, con secciones lógicas para inicio, panel/dock, apariencia, aplicaciones y diagnóstico.
-- Permitir configurar modo, estilo, borde, tamaño, espaciado, monitores, auto-hide y visibilidad de cada elemento.
+- Permitir configurar modo, estilo, bordes del panel y dock, monitores, auto-hide y visibilidad de cada elemento; incorporar tamaño y espaciado avanzados en una iteración posterior.
 - Mantener favoritos, orden, búsqueda y lanzamiento de aplicaciones.
 - Mostrar las capacidades reales detectadas del compositor y explicar las opciones no disponibles.
 - Aplicar cambios en vivo cuando sea seguro y ofrecer reinicio/recreación de superficie cuando sea necesario.
@@ -105,7 +105,7 @@ Trabajo:
 - La interfaz muestra los protocolos y capacidades de compositor detectados y señala cuando una función no está disponible.
 - El popup del applet y la ventana independiente utilizan el mismo modelo de configuración.
 
-**Estado:** ventana independiente implementada en el PR #3 a partir del mismo formulario y modelo de configuración usado por el applet. Incluye modo, estilo, borde, monitores, auto-hide, indicadores, favoritos, búsqueda/lanzamiento, lista de ventanas, estado de workspaces, diagnóstico Wayland y autostart. La interfaz actual es una página desplazable; pestañas y opciones avanzadas de tamaño/espaciado aún no están implementadas.
+**Estado:** ventana independiente implementada en el PR #3 a partir del mismo formulario y modelo de configuración usado por el applet. Incluye modo, estilo, bordes del panel y dock, monitores, auto-hide, indicadores, favoritos, búsqueda/lanzamiento, lista de ventanas, estado de workspaces, diagnóstico Wayland y autostart. La interfaz actual es una página desplazable; pestañas y opciones avanzadas de tamaño/espaciado aún no están implementadas.
 
 ### Etapa 5 — Panel y dock como componentes de escritorio completos
 
@@ -122,7 +122,7 @@ Trabajo del dock:
 - Favoritos persistentes y reordenables.
 - Indicadores de aplicaciones en ejecución.
 - Enfoque/activación de ventanas existentes y lanzamiento de aplicaciones.
-- Auto-hide, zona de activación y posición configurables.
+- Auto-hide, zona de activación y posición configurable en cualquiera de los cuatro bordes, con composición vertical en los laterales.
 - Comportamiento consistente con teclado y pantalla táctil cuando el entorno lo permita.
 
 Trabajo compartido:
@@ -136,15 +136,16 @@ Trabajo compartido:
 - Las funciones que dependen de protocolos COSMIC se prueban en una versión de COSMIC identificada.
 - Los cuatro estilos cambian la presentación de las superficies reales, no solo la vista previa.
 
-**Estado:** están implementados el reloj, workspaces cuando el protocolo está disponible, favoritos, lanzamiento y activación de ventanas, indicadores, auto-hide, touch/pointer reveal, modos y selección multi-monitor. La versión actual sigue siendo un prototipo: el estilo real, reserva de espacio, foco, escalado, touch y hotplug no se pueden declarar terminados hasta ejecutar la matriz manual en COSMIC.
+**Estado:** están implementados el reloj, workspaces cuando el protocolo está disponible, favoritos, lanzamiento y activación de ventanas, indicadores, auto-hide, touch/pointer reveal, modos, selección multi-monitor y posición del dock en los cuatro bordes con disposición vertical lateral. La versión actual sigue siendo un prototipo: el estilo real, reserva de espacio, foco, escalado, touch y hotplug no se pueden declarar terminados hasta ejecutar la matriz manual en COSMIC.
 
 ### Etapa 6 — Convivencia y sustitución controlada del panel nativo
 
 **Objetivo:** permitir que el usuario elija si usa My Cosmic Panel junto al panel COSMIC o como alternativa principal.
 
 Trabajo:
-- Documentar cómo desactivar/ocultar el panel nativo mediante mecanismos soportados por COSMIC, si existen.
+- Documentar la configuración del panel y dock nativos mediante COSMIC Settings y las interfaces soportadas por COSMIC.
 - Investigar si COSMIC ofrece una API o mecanismo oficial para registrar un panel alternativo; no asumir que layer-shell equivale a reemplazo nativo.
+- Mantener la convivencia como opción segura: no editar ni desactivar automáticamente perfiles o servicios del panel nativo.
 - Definir un procedimiento reversible para probar My Cosmic Panel como panel principal.
 - Evitar modificar automáticamente configuraciones del escritorio o desactivar componentes del sistema.
 - Documentar recuperación si el panel personalizado no inicia.
@@ -153,6 +154,8 @@ Trabajo:
 - El usuario puede volver al panel nativo sin perder la sesión ni su configuración.
 - No se afirma compatibilidad de reemplazo hasta verificarla en la versión de COSMIC documentada.
 - Se puede elegir convivencia, panel personalizado o dock independiente.
+
+**Estado:** la aplicación mantiene separadas las entradas applet y standalone, y las superficies personalizadas se gestionan como clientes layer-shell; el proyecto no modifica la configuración del panel nativo. El repositorio upstream `pop-os/cosmic-panel` describe su propia configuración y perfiles `com.system76.CosmicPanel`, gestionados por COSMIC; no se ha implementado ni confirmado un mecanismo de registro para reemplazarlo. La convivencia visual y el procedimiento de cambio reversible requieren pruebas en una sesión COSMIC identificada. Las superficies pueden solaparse si se ubican en el mismo borde y pantalla.
 
 ### Etapa 7 — Validación, estabilidad y publicación
 
