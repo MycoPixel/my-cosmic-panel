@@ -827,7 +827,15 @@ impl cosmic::Application for AppModel {
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
-        Some(Message::PopupClosed(id))
+        // In standalone mode the main window owns the panel/dock process. Let
+        // the window close normally so the process can exit and the compositor
+        // can release every layer-shell surface. Applet popup close requests
+        // still flow through PopupClosed as before.
+        if self.standalone && self.core.main_window_id() == Some(id) {
+            None
+        } else {
+            Some(Message::PopupClosed(id))
+        }
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
