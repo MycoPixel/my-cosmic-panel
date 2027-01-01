@@ -38,6 +38,13 @@ The long-term architecture, implementation stages, acceptance criteria and COSMI
 
 - Native COSMIC applet entry point, configuration popup and `--version`/`--help`
   command-line output.
+- A standalone desktop runtime with its own settings window; closing settings
+  leaves the panel/dock running, while closing the runtime window ends the
+  owned session.
+- Process-safe duplicate-instance protection using an operating-system lock
+  that is released automatically when the standalone process exits.
+- Per-user XDG autostart controls in the settings UI and command line; startup
+  is never enabled silently during installation.
 - Hybrid, Dock-only and Panel-only mode selection.
 - COSMIC, macOS, Windows and GNOME appearance selection in the preview and
   surfaces.
@@ -134,8 +141,19 @@ standalone launcher is visible in the desktop application menu and starts the
 configured panel/dock surfaces with `--standalone`; it does not disable or
 replace the native COSMIC panel.
 
-Automatic startup is opt-in and belongs to the current user. Enable, inspect or
-disable it with:
+The standalone runtime has its own settings window for layout, appearance,
+monitor selection, application favorites, compositor diagnostics and login
+startup. Closing that settings window leaves the panel and dock running.
+Closing the standalone runtime's main window ends the process and releases
+the surfaces it owns.
+
+Only one standalone instance can own the panel/dock surfaces at a time. A
+second launch reports that the runtime is already active and exits without
+creating duplicate surfaces. The applet remains a separate optional entry.
+
+Automatic startup is opt-in and belongs to the current user. It can be changed
+with the **Start My Cosmic Panel when I log in** switch in the settings window,
+or from the command line:
 
 ```bash
 my-cosmic-panel --enable-autostart
@@ -148,8 +166,9 @@ These commands create or remove
 `~/.config/autostart/my-cosmic-panel.desktop` when `XDG_CONFIG_HOME` is not
 set). They do not require root and do not alter the applet entry or system
 configuration. Launch standalone mode manually with
-`my-cosmic-panel --standalone`. Closing the standalone runtime's main window
-ends the process and releases the panel/dock surfaces it owns.
+`my-cosmic-panel --standalone`. The advisory lock is released automatically
+when the process exits; it does not rely on removing a stale PID file. The
+native COSMIC panel is left untouched.
 
 ## Install and uninstall
 
