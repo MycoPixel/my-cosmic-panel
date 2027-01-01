@@ -29,7 +29,7 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 
 ## Current prototype
 
-- Native COSMIC applet entry point and configuration popup.
+- Native COSMIC applet entry point and configuration popup; the dock launcher button opens the application/favorites manager.
 - Hybrid, Dock-only and Panel-only mode selection.
 - COSMIC, macOS, Windows and GNOME appearance selection in the preview.
 - Configurable clock, workspace-switcher and compact-icon preview options.
@@ -40,7 +40,7 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 - An experimental Wayland layer-shell dock anchored to the bottom edge of the active output, with pointer-triggered auto-hide and the independent floating-window fallback.
 - An independent floating dock window with a content-aware opening width, pinned-app launching and close controls.
 
-The panel remains a preview. The anchored dock uses the Wayland layer-shell protocol and therefore depends on compositor support; the undecorated floating window remains available as a manual fallback. Dock auto-hide is an initial experimental implementation and still needs runtime validation on COSMIC/Wayland. The launcher, workspace labels and network/power indicators are illustrative placeholders. Window tracking, workspace control, system indicators, panel auto-hide and multi-monitor behavior are not implemented.
+The panel remains a preview. The anchored dock uses the Wayland layer-shell protocol and therefore depends on compositor support; the undecorated floating window remains available as a manual fallback. Dock auto-hide is an initial experimental implementation and still needs runtime validation on COSMIC/Wayland. The dock launcher now opens the application/favorites manager, but it is not yet a dedicated full-screen application grid. Workspace labels and network/power indicators remain illustrative placeholders. Window tracking, workspace control, system indicators, panel auto-hide and multi-monitor behavior are not implemented.
 
 ## Build
 
@@ -82,6 +82,7 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 - [x] Add an initial independent floating dock window and close lifecycle.
 - [x] Add an initial experimental layer-shell dock anchored to the active output's bottom edge.
 - [x] Discover installed applications, pin favorites and launch pinned apps.
+- [x] Connect the dock launcher button to the application/favorites manager.
 - [ ] Add running-app indicators and window tracking.
 - [x] Add an initial experimental pointer-triggered auto-hide option for the anchored dock (runtime validation pending).
 - [ ] Implement panel layout, edge/position and panel auto-hide.

@@ -8,7 +8,9 @@ pub(crate) fn launcher(style: &str) -> Element<'static, Message> {
         "gnome" => "Activities",
         _ => "Launcher",
     };
-    widget::text(label).size(11).into()
+    widget::button::text(label)
+        .on_press(Message::TogglePopup)
+        .into()
 }
 
 pub(crate) fn applications(
