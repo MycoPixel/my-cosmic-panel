@@ -364,6 +364,8 @@ impl cosmic::Application for AppModel {
             Message::OpenDock => {
                 if self.dock_window.is_none() {
                     let (id, open_task) = window::open(window::Settings {
+                        size: cosmic::iced::Size::new(720.0, 120.0),
+                        resizable: false,
                         decorations: false,
                         ..Default::default()
                     });
