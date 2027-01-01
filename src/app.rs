@@ -958,24 +958,10 @@ impl cosmic::Application for AppModel {
 
     fn view(&self) -> Element<'_, Message> {
         if self.standalone {
-            let status = format!(
-                "Standalone runtime · {} · {}",
-                Mode::from_id(&self.config.mode).label(),
-                Style::from_id(&self.config.style).label()
-            );
-            return widget::column(vec![])
-                .push(widget::text("MY COSMIC PANEL").size(20))
-                .push(widget::text(status).size(12))
-                .push(widget::text("Your configured panel and dock surfaces are managed by this process.").size(11))
-                .push(
-                    widget::button::suggested("Open settings")
-                        .on_press(Message::OpenSettings),
-                )
-                .push(widget::divider::horizontal::default())
-                .push(panel_preview(&self.view_data()))
-                .spacing(12)
-                .padding(20)
-                .into();
+            // The standalone runtime intentionally has no regular top-level
+            // window. Its UI is rendered by the anchored panel and dock
+            // layer-shell surfaces; settings are opened from the dock.
+            return widget::column(vec![]).into();
         }
 
         self.core
