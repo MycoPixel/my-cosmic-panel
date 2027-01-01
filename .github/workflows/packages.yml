@@ -36,6 +36,11 @@ jobs:
           test -n "$rpm_file"
           rpm -qip "$rpm_file"
           rpm -qlp "$rpm_file"
+          rpm -qlp "$rpm_file" | grep -q '/my-cosmic-panel.desktop$'
+          if rpm -qlp "$rpm_file" | grep -q '/com.mycopixel.MyCosmicPanel.desktop$'; then
+            echo "The RPM must not install the optional COSMIC applet by default" >&2
+            exit 1
+          fi
           rpm -qp --requires "$rpm_file"
       - uses: actions/upload-artifact@v4
         with:
@@ -65,6 +70,11 @@ jobs:
           test -n "$deb_file"
           dpkg-deb --info "$deb_file"
           dpkg-deb --contents "$deb_file"
+          dpkg-deb --contents "$deb_file" | grep -q '/my-cosmic-panel.desktop$'
+          if dpkg-deb --contents "$deb_file" | grep -q '/com.mycopixel.MyCosmicPanel.desktop$'; then
+            echo "The DEB must not install the optional COSMIC applet by default" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: deb

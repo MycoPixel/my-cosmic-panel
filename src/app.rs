@@ -205,6 +205,7 @@ pub struct AppModel {
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    LaunchStandalone,
     OpenSettings,
     SettingsOpened(Id),
     CloseSettings,
@@ -463,6 +464,20 @@ fn dock_margin(
         "right" => (0, offset, 0, 0),
         _ => (0, 0, offset, 0),
     }
+}
+
+const PANEL_THICKNESS: u32 = 56;
+
+fn panel_surface_size(edge: &str) -> (Option<u32>, Option<u32>) {
+    if matches!(edge, "left" | "right") {
+        (Some(PANEL_THICKNESS), None)
+    } else {
+        (None, Some(PANEL_THICKNESS))
+    }
+}
+
+fn panel_exclusive_zone(reserve_space: bool) -> i32 {
+    if reserve_space { PANEL_THICKNESS as i32 } else { 0 }
 }
 
 fn current_local_time() -> String {
@@ -747,8 +762,8 @@ impl AppModel {
                             .unwrap_or(IcedOutput::Active),
                         namespace: "my-cosmic-panel-panel".to_string(),
                         margin: IcedMargin::default(),
-                        size: None,
-                        exclusive_zone: if reserve_space { -1 } else { 0 },
+                        size: Some(panel_surface_size(&edge)),
+                        exclusive_zone: panel_exclusive_zone(reserve_space),
                         ..Default::default()
                     }
                 },
@@ -971,6 +986,22 @@ impl cosmic::Application for AppModel {
     }
 
     fn view_window(&self, id: Id) -> Element<'_, Message> {
+        if !self.standalone {
+            let content = widget::container(
+                widget::column(vec![])
+                    .push(widget::text("OPTIONAL COSMIC APPLET").size(12))
+                    .push(widget::text(
+                        "The full panel and dock run as a separate desktop application.",
+                    ))
+                    .push(
+                        widget::button::suggested("Launch My Cosmic Panel")
+                            .on_press(Message::LaunchStandalone),
+                    )
+                    .spacing(10),
+            )
+            .padding(14);
+            return self.core.applet.popup_container(content).into();
+        }
         if self.dock_window == Some(id) {
             return components::dock_window(&self.view_data());
         }
@@ -1497,6 +1528,24 @@ impl cosmic::Application for AppModel {
         let mut follow_up_task = Task::none();
 
         match message {
+            Message::LaunchStandalone => {
+                let launch = std::env::current_exe().and_then(|executable| {
+                    std::process::Command::new(executable)
+                        .arg("--standalone")
+                        .spawn()
+                        .map(|_| ())
+                });
+                match launch {
+                    Ok(()) => {
+                        if let Some(id) = self.popup.take() {
+                            return cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(id);
+                        }
+                    }
+                    Err(error) => {
+                        self.config_status = Some(format!("Could not launch the desktop runtime: {error}"));
+                    }
+                }
+            }
             Message::OpenSettings => {
                 if self.settings_window.is_none() {
                     let (id, open_task) = window::open(window::Settings {
@@ -1577,6 +1626,21 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::TogglePopup => {
+                if self.standalone {
+                    // Dock launchers in desktop mode open the real settings
+                    // window. Applet popup APIs are only valid for applet mode.
+                    if let Some(id) = self.settings_window {
+                        return window::close(id);
+                    }
+                    let (id, open_task) = window::open(window::Settings {
+                        size: cosmic::iced::Size::new(840.0, 760.0),
+                        resizable: true,
+                        ..Default::default()
+                    });
+                    self.settings_window = Some(id);
+                    return open_task.map(|id| cosmic::Action::App(Message::SettingsOpened(id)));
+                }
+
                 return if let Some(id) = self.popup.take() {
                     cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(id)
                 } else {
@@ -2101,5 +2165,29 @@ mod tests {
         ] {
             assert_eq!(MonitorScope::from_id(&scope.id()), scope);
         }
+    }
+}
+
+
+#[cfg(test)]
+mod panel_surface_tests {
+    use super::{panel_exclusive_zone, panel_surface_size};
+
+    #[test]
+    fn horizontal_panel_has_a_fixed_cross_axis_thickness() {
+        assert_eq!(panel_surface_size("top"), (None, Some(56)));
+        assert_eq!(panel_surface_size("bottom"), (None, Some(56)));
+    }
+
+    #[test]
+    fn vertical_panel_has_a_fixed_cross_axis_thickness() {
+        assert_eq!(panel_surface_size("left"), (Some(56), None));
+        assert_eq!(panel_surface_size("right"), (Some(56), None));
+    }
+
+    #[test]
+    fn panel_reserves_space_only_when_auto_hide_is_disabled() {
+        assert_eq!(panel_exclusive_zone(true), 56);
+        assert_eq!(panel_exclusive_zone(false), 0);
     }
 }

@@ -4,16 +4,32 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-2.0-or-later</project_license>
   <name>My Cosmic Panel</name>
-  <summary>Hybrid panel and dock for COSMIC Desktop</summary>
+  <summary>Independent desktop panel and dock for COSMIC and Wayland</summary>
   <description>
-    <p>A configurable native COSMIC applet exploring panel, dock and hybrid layouts with macOS, Windows, GNOME and COSMIC visual presets.</p>
+    <p>An independent desktop panel and dock with configurable layouts and COSMIC, macOS, Windows and GNOME visual presets. The optional COSMIC applet is a launcher for this desktop runtime.</p>
   </description>
   <developer id="io.github.mycosmicpanel">
     <name>MycoPixel</name>
   </developer>
   <url type="homepage">https://github.com/MycoPixel/my-cosmic-panel</url>
   <url type="vcs-browser">https://github.com/MycoPixel/my-cosmic-panel</url>
-  <launchable type="desktop-id">com.mycopixel.MyCosmicPanel.desktop</launchable>
-  <provides><id>com.system76.CosmicApplet</id></provides>
+  <launchable type="desktop-id">my-cosmic-panel.desktop</launchable>
+  <provides>
+    <id>com.system76.CosmicApplet</id>
+    <binaries>
+      <binary>my-cosmic-panel</binary>
+    </binaries>
+  </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <categories>
+    <category>COSMIC</category>
+  </categories>
   <content_rating type="oars-1.1"/>
 </component>

@@ -19,6 +19,8 @@ El programa independiente debe poder iniciarse con la sesión del usuario, recup
 
 ## 2. Principios de arquitectura
 
+**Decisión de producto:** la aplicación de escritorio independiente es el producto principal. Ejecutar `my-cosmic-panel` sin argumentos inicia el runtime y crea las superficies panel/dock según el modo guardado. El applet COSMIC es opcional, se ejecuta explícitamente con `--applet` y solo actúa como lanzador. Los paquetes e instalación estándar deben incluir el runtime y no registrar automáticamente el applet en el panel nativo.
+
 1. **Separar el ciclo de vida del escritorio del de configuración.** Cerrar una ventana de ajustes no debe cerrar las superficies.
 2. **Mantener un proceso propietario claro.** Una instancia independiente administra las superficies y evita duplicarlas si se vuelve a lanzar.
 3. **Restaurar configuración al iniciar.** El modo, estilo, bordes, monitores, auto-hide y preferencias deben recuperarse desde la configuración persistente.
@@ -34,8 +36,8 @@ El programa independiente debe poder iniciarse con la sesión del usuario, recup
 **Objetivo:** permitir que el proyecto se ejecute como aplicación de escritorio independiente, además de su modalidad actual de applet.
 
 Trabajo:
-- Añadir una entrada de ejecución independiente, por ejemplo `my-cosmic-panel --standalone`.
-- Mantener intacta la entrada de applet existente.
+- Hacer que `my-cosmic-panel` sin argumentos inicie el runtime independiente; conservar `--standalone` como alias explícito.
+- Mantener el applet como modo opcional `--applet`, separado del runtime.
 - Cargar la configuración persistente antes de crear las superficies.
 - Crear al inicio las superficies que correspondan al modo guardado: Hybrid, Panel only o Dock only.
 - Mantener un estado/ventana de diagnóstico independiente del ciclo de vida de las superficies.
@@ -46,7 +48,7 @@ Trabajo:
 - Se crean solo las superficies correspondientes al modo configurado.
 - La inicialización y los errores de creación de superficies quedan registrados de forma comprensible.
 
-**Estado:** base implementada y fusionada desde el PR [#1](https://github.com/MycoPixel/my-cosmic-panel/pull/1), ampliada en el PR consolidado [#3](https://github.com/MycoPixel/my-cosmic-panel/pull/3). La restauración de modo y creación inicial de superficies están implementadas; compilación/CI y compatibilidad de API deben confirmarse en el PR, y el comportamiento visual sigue pendiente de una sesión COSMIC real.
+**Estado:** la rama de corrección `fix/standalone-runtime-default` hace que el runtime independiente sea la entrada predeterminada, reserva `--applet` para el lanzador opcional, instala por defecto el desktop entry standalone y agrega pruebas para la selección del modo de entrada. La creación de superficies se restaura según la configuración. El comportamiento visual y la reserva de espacio todavía requieren validación en una sesión COSMIC real.
 
 ### Etapa 2 — Ciclo de vida persistente y control de instancia
 
@@ -136,7 +138,7 @@ Trabajo compartido:
 - Las funciones que dependen de protocolos COSMIC se prueban en una versión de COSMIC identificada.
 - Los cuatro estilos cambian la presentación de las superficies reales, no solo la vista previa.
 
-**Estado:** están implementados el reloj, workspaces cuando el protocolo está disponible, favoritos, lanzamiento y activación de ventanas, indicadores, auto-hide, touch/pointer reveal, modos, selección multi-monitor y posición del dock en los cuatro bordes con disposición vertical lateral. La versión actual sigue siendo un prototipo: el estilo real, reserva de espacio, foco, escalado, touch y hotplug no se pueden declarar terminados hasta ejecutar la matriz manual en COSMIC.
+**Estado:** están implementados el reloj, workspaces cuando el protocolo está disponible, favoritos, lanzamiento y activación de ventanas, indicadores, auto-hide, touch/pointer reveal, modos, selección multi-monitor y posición del dock en los cuatro bordes con disposición vertical lateral. Esta corrección fija un grosor de panel y usa una zona exclusiva positiva cuando se reserva espacio. La versión sigue siendo un prototipo hasta validar estilo, posicionamiento, foco, escalado, touch y hotplug en una sesión COSMIC real.
 
 ### Etapa 6 — Convivencia y sustitución controlada del panel nativo
 

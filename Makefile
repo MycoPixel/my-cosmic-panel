@@ -8,7 +8,7 @@ DATADIR ?= $(PREFIX)/share
 DESTDIR ?=
 RPMBUILD ?= rpmbuild
 
-.PHONY: release build check test install uninstall runtime-test dist rpm deb clean
+.PHONY: release build check test install install-applet uninstall uninstall-applet runtime-test dist rpm deb clean
 
 release:
 	$(CARGO) build --release
@@ -26,7 +26,6 @@ test:
 
 install: release
 	install -Dm0755 target/release/$(APP) $(DESTDIR)$(BINDIR)/$(APP)
-	install -Dm0644 resources/$(APP_ID).desktop $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
 	install -Dm0644 resources/my-cosmic-panel.desktop $(DESTDIR)$(DATADIR)/applications/my-cosmic-panel.desktop
 	install -Dm0644 resources/$(APP_ID).metainfo.xml $(DESTDIR)$(DATADIR)/metainfo/$(APP_ID).metainfo.xml
 	install -Dm0644 resources/icon.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/$(APP_ID).svg
@@ -37,10 +36,21 @@ install: release
 		gtk-update-icon-cache -q $(DATADIR)/icons/hicolor || true; \
 	fi
 
+# Optional COSMIC panel integration. The applet is only a launcher for the
+# independent desktop runtime and is intentionally excluded from default install.
+install-applet: install
+	install -Dm0644 resources/$(APP_ID).desktop $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
+	@if [ -z "$(DESTDIR)" ] && command -v update-desktop-database >/dev/null 2>&1; then \
+		update-desktop-database $(DATADIR)/applications; \
+	fi
+
+uninstall-applet:
+	rm -f $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
+
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(APP)
-	rm -f $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
 	rm -f $(DESTDIR)$(DATADIR)/applications/my-cosmic-panel.desktop
+	rm -f $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
 	rm -f $(DESTDIR)$(DATADIR)/metainfo/$(APP_ID).metainfo.xml
 	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/$(APP_ID).svg
 	@if [ -z "$(DESTDIR)" ] && command -v update-desktop-database >/dev/null 2>&1; then \

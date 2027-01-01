@@ -45,7 +45,7 @@ pub fn enable() -> Result<PathBuf, String> {
         ".{AUTOSTART_FILE}.{}-{nonce}.tmp",
         std::process::id()
     ));
-    let contents = "[Desktop Entry]\nType=Application\nName=My Cosmic Panel\nComment=Start the configured My Cosmic Panel desktop surfaces\nExec=my-cosmic-panel --standalone\nTerminal=false\nX-GNOME-Autostart-enabled=true\n";
+    let contents = "[Desktop Entry]\nType=Application\nName=My Cosmic Panel\nComment=Start the configured My Cosmic Panel desktop surfaces\nExec=my-cosmic-panel\nTerminal=false\nX-GNOME-Autostart-enabled=true\n";
 
     std::fs::write(&temporary, contents)
         .map_err(|error| {

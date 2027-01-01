@@ -2,9 +2,9 @@
 %global debug_package %{nil}
 
 Name:           my-cosmic-panel
-Version:        0.2.1
+Version:        0.2.2
 Release:        1%{?dist}
-Summary:        Hybrid panel and dock applet for COSMIC Desktop
+Summary:        Independent desktop panel and dock for Wayland
 License:        GPL-2.0-or-later
 URL:            https://github.com/MycoPixel/my-cosmic-panel
 Source0:        %{name}-%{version}.tar.gz
@@ -30,9 +30,10 @@ BuildRequires:  appstream
 Requires:       hicolor-icon-theme
 
 %description
-A native COSMIC applet that provides configurable panel and dock layouts,
+An independent Wayland desktop panel and dock with configurable layouts,
 application favorites, running-window tracking, workspace controls, system
-status indicators and multi-monitor layer-shell surfaces.
+status indicators and multi-monitor layer-shell surfaces. An optional COSMIC
+panel applet can be installed separately as a launcher.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -46,7 +47,6 @@ cargo build --release --locked
 
 %install
 install -Dm0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
-install -Dm0644 resources/%{app_id}.desktop %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 install -Dm0644 resources/my-cosmic-panel.desktop %{buildroot}%{_datadir}/applications/my-cosmic-panel.desktop
 install -Dm0644 resources/%{app_id}.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
 install -Dm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
@@ -54,7 +54,7 @@ install -Dm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalabl
 %check
 unset RUSTFLAGS
 cargo test --release --locked
-desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+desktop-file-validate resources/%{app_id}.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/my-cosmic-panel.desktop
 appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
 
@@ -62,12 +62,14 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metain
 %license LICENSE
 %doc README.md CONTRIBUTING.md
 %{_bindir}/%{name}
-%{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/applications/my-cosmic-panel.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
 %changelog
+* Fri Jan 01 2027 MycoPixel <noreply@github.com> - 0.2.2-1
+- Make the standalone desktop runtime the default installed application; retain the applet as an optional launcher.
+
 * Fri Jan 01 2027 MycoPixel <noreply@github.com> - 0.2.1-1
 - Show real surface controls at the top of the popup, make options scrollable
   and open surfaces when selecting a layout mode

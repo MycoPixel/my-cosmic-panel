@@ -7,7 +7,7 @@ Maintainer: MycoPixel <noreply@github.com>
 Installed-Size: @INSTALLED_SIZE@
 Depends: libc6, libgcc-s1, libxkbcommon0, libwayland-client0, libfontconfig1, libfreetype6
 Homepage: https://github.com/MycoPixel/my-cosmic-panel
-Description: Hybrid panel and dock applet for COSMIC Desktop
- A native COSMIC applet that provides configurable panel and dock layouts,
- application favorites, running-window tracking, workspace controls, system
- status indicators and multi-monitor layer-shell surfaces.
+Description: Independent Wayland desktop panel and dock
+ An independent panel and dock for COSMIC and other Wayland compositors with
+ layer-shell support. Includes application favorites, running-window tracking,
+ workspace controls, system status indicators and multi-monitor surfaces.
