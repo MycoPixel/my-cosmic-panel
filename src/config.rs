@@ -2,7 +2,7 @@ use cosmic::cosmic_config::CosmicConfigEntry;
 use cosmic::cosmic_config::cosmic_config_derive::CosmicConfigEntry as CosmicConfigEntryDerive;
 
 #[derive(Debug, Clone, CosmicConfigEntryDerive, PartialEq, Eq)]
-#[version = 4]
+#[version = 5]
 pub struct Config {
     pub style: String,
     pub mode: String,
@@ -11,6 +11,7 @@ pub struct Config {
     pub compact_icons: bool,
     pub auto_hide: bool,
     pub panel_edge: String,
+    pub dock_edge: String,
     pub panel_auto_hide: bool,
     pub dock_monitor: String,
     pub panel_monitor: String,
@@ -28,6 +29,7 @@ impl Default for Config {
             compact_icons: false,
             auto_hide: false,
             panel_edge: "top".into(),
+            dock_edge: "bottom".into(),
             panel_auto_hide: false,
             dock_monitor: "active".into(),
             panel_monitor: "active".into(),
