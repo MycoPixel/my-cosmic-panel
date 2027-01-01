@@ -37,7 +37,7 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 - Live local clock in the preview.
 - Persistent application favorites, selectable from the full installed-app catalog with live name search and a scrollable list.
 - Manual refresh of the installed-application catalog without restarting the applet.
-- An initial independent floating dock window with pinned-app launching and an in-window close control.
+- An initial independent floating dock window with pinned-app launching and close controls in both the dock and configuration popup.
 
 The panel remains a preview. The dock can now be opened in a separate, undecorated floating window, but it is not yet anchored to a screen edge or managed as a Wayland layer-shell surface. The launcher, workspace labels and network/power indicators are illustrative placeholders. Window tracking, workspace control, system indicators, auto-hide and multi-monitor behavior are not implemented.
 

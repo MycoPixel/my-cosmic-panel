@@ -212,9 +212,13 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
             .push({
                 let dock_control: Element<'_, Message> = if self.dock_window.is_some() {
-                    widget::text("Independent dock window is open").size(10).into()
+                    widget::button::text("Close independent dock")
+                        .on_press(Message::CloseDock)
+                        .into()
                 } else {
-                    widget::button::text("Open independent dock").on_press(Message::OpenDock).into()
+                    widget::button::text("Open independent dock")
+                        .on_press(Message::OpenDock)
+                        .into()
                 };
                 dock_control
             })
