@@ -8,10 +8,10 @@ use cosmic::{widget, Element};
 
 fn label(style: &str) -> &'static str {
     match style {
-        "macos" => "DOCK · CENTERED",
-        "windows" => "TASKBAR · COMPACT",
-        "gnome" => "DASH · FLOATING",
-        _ => "DOCK · COSMIC",
+        "macos" => "DOCK",
+        "windows" => "TASKBAR",
+        "gnome" => "DASH",
+        _ => "DOCK",
     }
 }
 
@@ -33,7 +33,11 @@ pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Mess
 
     if config.show_workspaces {
         parts.push(separator(style));
-        parts.push(workspaces(style, data.workspaces));
+        parts.push(workspaces(
+            style,
+            data.workspaces,
+            matches!(config.dock_edge.as_str(), "left" | "right"),
+        ));
     }
 
     if config.show_clock {
