@@ -127,10 +127,33 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 [libcosmic book](https://pop-os.github.io/libcosmic-book/) and the
 [official applet template](https://github.com/pop-os/cosmic-applet-template).
 
+## Standalone desktop mode and autostart
+
+The applet and standalone application have separate desktop entries. The
+standalone launcher is visible in the desktop application menu and starts the
+configured panel/dock surfaces with `--standalone`; it does not disable or
+replace the native COSMIC panel.
+
+Automatic startup is opt-in and belongs to the current user. Enable, inspect or
+disable it with:
+
+```bash
+my-cosmic-panel --enable-autostart
+my-cosmic-panel --autostart-status
+my-cosmic-panel --disable-autostart
+```
+
+These commands create or remove
+`$XDG_CONFIG_HOME/autostart/my-cosmic-panel.desktop` (or
+`~/.config/autostart/my-cosmic-panel.desktop` when `XDG_CONFIG_HOME` is not
+set). They do not require root and do not alter the applet entry or system
+configuration. Launch standalone mode manually with
+`my-cosmic-panel --standalone`.
+
 ## Install and uninstall
 
-The Makefile installs the binary, applet desktop entry, AppStream metadata and
-scalable icon under `/usr` by default. Use `DESTDIR` for staged packaging tests
+The Makefile installs the binary, applet and standalone desktop entries,
+AppStream metadata and scalable icon under `/usr` by default. Use `DESTDIR` for staged packaging tests
 or `PREFIX` for a custom prefix:
 
 ```bash
