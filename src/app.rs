@@ -199,6 +199,7 @@ pub struct AppModel {
     system_status: SystemStatus,
     tick_count: u64,
     standalone: bool,
+    exiting: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -207,6 +208,7 @@ pub enum Message {
     OpenSettings,
     SettingsOpened(Id),
     CloseSettings,
+    ExitStandalone,
     ToggleAutostart(bool),
     PopupClosed(Id),
     DismissPopup,
@@ -910,12 +912,14 @@ impl cosmic::Application for AppModel {
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
-        // In standalone mode the main window owns the panel/dock process. Let
-        // the window close normally so the process can exit and the compositor
-        // can release every layer-shell surface. Applet popup close requests
-        // still flow through PopupClosed as before.
+        if self.standalone && self.exiting {
+            return None;
+        }
         if self.standalone && self.core.main_window_id() == Some(id) {
-            None
+            // Route the main-window close through coordinated cleanup. If a
+            // settings or floating-dock window is still open, simply closing
+            // the main window would otherwise keep the owning process alive.
+            Some(Message::ExitStandalone)
         } else if self.standalone
             && (self.settings_window == Some(id) || self.dock_window == Some(id))
         {
@@ -1510,6 +1514,47 @@ impl cosmic::Application for AppModel {
                 if let Some(id) = self.settings_window {
                     return window::close(id);
                 }
+            }
+            Message::ExitStandalone => {
+                if !self.standalone || self.exiting {
+                    return Task::none();
+                }
+                self.exiting = true;
+
+                let mut surface_tasks = Vec::new();
+                if let Some(popup) = self.popup.take() {
+                    surface_tasks.push(
+                        cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(popup)
+                            .map(cosmic::Action::App),
+                    );
+                }
+                for surface in std::mem::take(&mut self.layer_docks) {
+                    surface_tasks.push(Task::done(cosmic::Action::Surface(
+                        cosmic::surface::action::destroy_layer_shell(surface.id),
+                    )));
+                }
+                for surface in std::mem::take(&mut self.panels) {
+                    surface_tasks.push(Task::done(cosmic::Action::Surface(
+                        cosmic::surface::action::destroy_layer_shell(surface.id),
+                    )));
+                }
+
+                let mut window_tasks = Vec::new();
+                if let Some(id) = self.settings_window.take() {
+                    window_tasks.push(window::close(id));
+                }
+                if let Some(id) = self.dock_window.take() {
+                    window_tasks.push(window::close(id));
+                }
+                let main_task = self
+                    .core
+                    .main_window_id()
+                    .map(window::close)
+                    .unwrap_or_else(Task::none);
+
+                return Task::batch(surface_tasks)
+                    .chain(Task::batch(window_tasks))
+                    .chain(main_task);
             }
             Message::ToggleAutostart(enabled) => {
                 let result = if enabled {
