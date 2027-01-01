@@ -368,8 +368,14 @@ impl cosmic::Application for AppModel {
             if let Some(application) = application {
                 row = row.push(widget::icon::icon(application.icon.clone()).size(20));
             }
+            let favorite_label = format!("{}. {}", index + 1, name);
             row = row
-                .push(widget::text(format!("{}. {}", index + 1, name)).size(11))
+                .push(if let Some(application) = application {
+                    widget::button::text(favorite_label)
+                        .on_press(Message::LaunchApplication(application.desktop_file.clone()))
+                } else {
+                    widget::text(favorite_label)
+                })
                 .push(up_button)
                 .push(down_button);
             if index == 0 {
