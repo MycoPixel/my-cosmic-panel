@@ -9,7 +9,6 @@ pub struct Config {
     pub show_clock: bool,
     pub show_workspaces: bool,
     pub compact_icons: bool,
-    #[serde(default)]
     pub auto_hide: bool,
     pub favorites: Vec<String>,
 }
