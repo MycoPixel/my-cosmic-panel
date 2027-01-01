@@ -1,9 +1,9 @@
 mod app;
-mod autostart;
-mod instance_lock;
 mod apps;
-mod config;
+mod autostart;
 mod components;
+mod config;
+mod instance_lock;
 mod system;
 mod wayland;
 
@@ -38,7 +38,12 @@ fn main() -> cosmic::iced::Result {
         return Ok(());
     }
     if args.iter().any(|arg| arg == "--autostart-status") {
-        if let Err(error) = autostart::is_enabled().map(|enabled| println!("{}", if enabled { "enabled" } else { "disabled" })) {
+        if let Err(error) = autostart::is_enabled().map(|enabled| {
+            println!(
+                "{}",
+                if enabled { "enabled" } else { "disabled" }
+            )
+        }) {
             eprintln!("My Cosmic Panel: {error}");
             std::process::exit(1);
         }
@@ -53,7 +58,9 @@ fn main() -> cosmic::iced::Result {
                 return Ok(());
             }
             Err(error) => {
-                eprintln!("My Cosmic Panel: could not acquire standalone instance lock: {error}");
+                eprintln!(
+                    "My Cosmic Panel: could not acquire standalone instance lock: {error}"
+                );
                 std::process::exit(1);
             }
         };
