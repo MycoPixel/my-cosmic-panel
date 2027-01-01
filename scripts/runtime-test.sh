@@ -97,7 +97,7 @@ else
 fi
 
 STANDALONE_LOG="$(mktemp "${TMPDIR:-/tmp}/my-cosmic-panel-standalone.XXXXXX.log")"
-trap 'rm -f "$STANDALONE_LOG"' EXIT
+trap 'rm -rf "$TEST_CONFIG_HOME"; rm -f "$LOG" "$STANDALONE_LOG"' EXIT
 
 printf 'Launching standalone runtime for %s seconds (log: %s)\\n' "$DURATION" "$STANDALONE_LOG"
 set +e
