@@ -1,70 +1,11 @@
 mod app;
+mod autostart;
+mod instance_lock;
 mod apps;
 mod config;
 mod components;
 mod system;
 mod wayland;
-
-use std::path::PathBuf;
-
-const AUTOSTART_FILE: &str = "my-cosmic-panel.desktop";
-
-fn config_home() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("XDG_CONFIG_HOME") {
-        let path = PathBuf::from(path);
-        if path.is_absolute() {
-            return Ok(path);
-        }
-        return Err("XDG_CONFIG_HOME must be an absolute path".to_string());
-    }
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .map(|home| home.join(".config"))
-        .ok_or_else(|| "HOME is not set and XDG_CONFIG_HOME is unavailable".to_string())
-}
-
-fn autostart_path() -> Result<PathBuf, String> {
-    Ok(config_home()?.join("autostart").join(AUTOSTART_FILE))
-}
-
-fn enable_autostart() -> Result<(), String> {
-    let path = autostart_path()?;
-    let directory = path
-        .parent()
-        .ok_or_else(|| "Could not determine the autostart directory".to_string())?;
-    std::fs::create_dir_all(directory)
-        .map_err(|error| format!("Could not create {}: {error}", directory.display()))?;
-    let contents = "[Desktop Entry]\nType=Application\nName=My Cosmic Panel\nComment=Start the configured My Cosmic Panel desktop surfaces\nExec=my-cosmic-panel --standalone\nTerminal=false\nX-GNOME-Autostart-enabled=true\n";
-    let temporary = path.with_extension("desktop.tmp");
-    std::fs::write(&temporary, contents)
-        .map_err(|error| format!("Could not write {}: {error}", temporary.display()))?;
-    std::fs::rename(&temporary, &path)
-        .map_err(|error| format!("Could not activate {}: {error}", path.display()))?;
-    println!("Autostart enabled: {}", path.display());
-    Ok(())
-}
-
-fn disable_autostart() -> Result<(), String> {
-    let path = autostart_path()?;
-    match std::fs::remove_file(&path) {
-        Ok(()) => println!("Autostart disabled: {}", path.display()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            println!("Autostart is already disabled");
-        }
-        Err(error) => return Err(format!("Could not remove {}: {error}", path.display())),
-    }
-    Ok(())
-}
-
-fn show_autostart_status() -> Result<(), String> {
-    let path = autostart_path()?;
-    if path.is_file() {
-        println!("enabled ({})", path.display());
-    } else {
-        println!("disabled ({})", path.display());
-    }
-    Ok(())
-}
 
 fn main() -> cosmic::iced::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -83,21 +24,21 @@ fn main() -> cosmic::iced::Result {
     }
 
     if args.iter().any(|arg| arg == "--enable-autostart") {
-        if let Err(error) = enable_autostart() {
+        if let Err(error) = autostart::enable() {
             eprintln!("My Cosmic Panel: {error}");
             std::process::exit(1);
         }
         return Ok(());
     }
     if args.iter().any(|arg| arg == "--disable-autostart") {
-        if let Err(error) = disable_autostart() {
+        if let Err(error) = autostart::disable() {
             eprintln!("My Cosmic Panel: {error}");
             std::process::exit(1);
         }
         return Ok(());
     }
     if args.iter().any(|arg| arg == "--autostart-status") {
-        if let Err(error) = show_autostart_status() {
+        if let Err(error) = autostart::is_enabled().map(|enabled| println!("{}", if enabled { "enabled" } else { "disabled" })) {
             eprintln!("My Cosmic Panel: {error}");
             std::process::exit(1);
         }
@@ -105,6 +46,17 @@ fn main() -> cosmic::iced::Result {
     }
 
     if args.iter().any(|arg| arg == "--standalone") {
+        let _instance_lock = match instance_lock::InstanceLock::acquire() {
+            Ok(lock) => lock,
+            Err(instance_lock::AcquireError::AlreadyRunning) => {
+                eprintln!("My Cosmic Panel: a standalone instance is already running");
+                return Ok(());
+            }
+            Err(error) => {
+                eprintln!("My Cosmic Panel: could not acquire standalone instance lock: {error}");
+                std::process::exit(1);
+            }
+        };
         return cosmic::app::run::<app::AppModel>(cosmic::app::Settings::default(), true);
     }
 
