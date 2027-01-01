@@ -770,6 +770,23 @@ impl AppModel {
         Task::batch(tasks)
     }
 
+    fn recreate_floating_dock(&mut self) -> Task<cosmic::Action<Message>> {
+        let Some(existing_id) = self.dock_window else {
+            return Task::none();
+        };
+
+        let close_task = window::close(existing_id);
+        let (id, open_task) = window::open(window::Settings {
+            size: dock_window_size(&self.config, &self.installed_applications),
+            resizable: false,
+            decorations: false,
+            ..Default::default()
+        });
+        self.dock_window = Some(id);
+
+        close_task.chain(open_task.map(|id| cosmic::Action::App(Message::DockOpened(id))))
+    }
+
     fn close_panels(&mut self) -> Task<cosmic::Action<Message>> {
         let tasks = std::mem::take(&mut self.panels)
             .into_iter()
@@ -1456,6 +1473,22 @@ impl cosmic::Application for AppModel {
                 | Message::RemoveUnavailableFavorites
         );
 
+        let resize_floating_dock = matches!(
+            &message,
+            Message::SelectDockEdge(_)
+                | Message::SelectStyle(_)
+                | Message::ToggleClock(_)
+                | Message::ToggleWorkspaces(_)
+                | Message::ToggleCompactIcons(_)
+                | Message::ToggleRunningIndicators(_)
+                | Message::ToggleFavorite(_)
+                | Message::MoveFavoriteUp(_)
+                | Message::MoveFavoriteDown(_)
+                | Message::MoveFavoriteToTop(_)
+                | Message::MoveFavoriteToBottom(_)
+                | Message::RemoveUnavailableFavorites
+        );
+
         let mut follow_up_task = Task::none();
 
         match message {
@@ -1952,6 +1985,9 @@ impl cosmic::Application for AppModel {
 
         if should_save {
             self.persist_config();
+        }
+        if resize_floating_dock {
+            follow_up_task = follow_up_task.chain(self.recreate_floating_dock());
         }
 
         follow_up_task
