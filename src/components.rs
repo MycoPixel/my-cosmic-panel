@@ -35,11 +35,7 @@ pub fn dock_layer_surface(
     clock_text: &str,
     installed_applications: &[InstalledApplication],
 ) -> Element<'static, Message> {
-    widget::column(vec![])
-        .push(dock::surface(config, clock_text, config.style.as_str(), installed_applications))
-        .push(widget::button::text("Close anchored dock").on_press(Message::CloseLayerDock))
-        .spacing(4)
-        .into()
+    dock::surface(config, clock_text, config.style.as_str(), installed_applications)
 }
 
 /// Builds the standalone floating dock window.
