@@ -431,7 +431,7 @@ impl cosmic::Application for AppModel {
                         |_| cosmic::surface::action::LiveSettings::default(),
                         move |_| {
                             use cosmic::cctk::sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
-                            use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
+                            use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{IcedMargin, IcedOutput, SctkLayerSurfaceSettings};
 
                             SctkLayerSurfaceSettings {
                                 id,
@@ -440,6 +440,11 @@ impl cosmic::Application for AppModel {
                                 anchor: Anchor::BOTTOM,
                                 output: IcedOutput::Active,
                                 namespace: "my-cosmic-panel-dock".to_string(),
+                                // Keep the dock slightly above the bottom edge.
+                                margin: IcedMargin {
+                                    bottom: 16,
+                                    ..Default::default()
+                                },
                                 size: None,
                                 exclusive_zone: 0,
                                 ..Default::default()
