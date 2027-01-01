@@ -16,7 +16,9 @@ pub enum AcquireError {
 impl std::fmt::Display for AcquireError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AlreadyRunning => write!(formatter, "a standalone instance is already running"),
+            Self::AlreadyRunning => {
+                write!(formatter, "a standalone instance is already running")
+            }
             Self::Io(message) => formatter.write_str(message),
         }
     }
@@ -46,7 +48,10 @@ impl InstanceLock {
         #[cfg(unix)]
         options.mode(0o600);
         let mut file = options.open(path).map_err(|error| {
-            AcquireError::Io(format!("could not open instance lock {}: {error}", path.display()))
+            AcquireError::Io(format!(
+                "could not open instance lock {}: {error}",
+                path.display()
+            ))
         })?;
 
         #[cfg(unix)]
@@ -70,7 +75,10 @@ impl InstanceLock {
             AcquireError::Io(format!("could not reset {}: {error}", path.display()))
         })?;
         writeln!(file, "{}", std::process::id()).map_err(|error| {
-            AcquireError::Io(format!("could not record lock owner in {}: {error}", path.display()))
+            AcquireError::Io(format!(
+                "could not record lock owner in {}: {error}",
+                path.display()
+            ))
         })?;
         file.sync_all().map_err(|error| {
             AcquireError::Io(format!("could not sync {}: {error}", path.display()))
@@ -86,13 +94,17 @@ fn runtime_directory() -> Result<PathBuf, AcquireError> {
         if path.is_absolute() {
             return Ok(path.join("my-cosmic-panel"));
         }
-        return Err(AcquireError::Io("XDG_RUNTIME_DIR must be an absolute path".into()));
+        return Err(AcquireError::Io(
+            "XDG_RUNTIME_DIR must be an absolute path".into(),
+        ));
     }
 
     let cache_home = if let Some(path) = std::env::var_os("XDG_CACHE_HOME") {
         let path = PathBuf::from(path);
         if !path.is_absolute() {
-            return Err(AcquireError::Io("XDG_CACHE_HOME must be an absolute path".into()));
+            return Err(AcquireError::Io(
+                "XDG_CACHE_HOME must be an absolute path".into(),
+            ));
         }
         path
     } else {
