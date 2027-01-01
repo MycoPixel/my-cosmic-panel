@@ -196,6 +196,7 @@ pub struct AppModel {
     wayland_note: Option<String>,
     system_status: SystemStatus,
     tick_count: u64,
+    standalone: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -758,7 +759,7 @@ impl AppModel {
 
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
-    type Flags = ();
+    type Flags = bool;
     type Message = Message;
     const APP_ID: &'static str = "com.mycopixel.MyCosmicPanel";
 
@@ -769,7 +770,7 @@ impl cosmic::Application for AppModel {
         &mut self.core
     }
 
-    fn init(core: cosmic::Core, _flags: ()) -> (Self, Task<cosmic::Action<Message>>) {
+    fn init(core: cosmic::Core, standalone: bool) -> (Self, Task<cosmic::Action<Message>>) {
         let (config_handler, config) =
             match cosmic_config::Config::new(Self::APP_ID, Config::VERSION) {
                 Ok(context) => {
@@ -796,19 +797,33 @@ impl cosmic::Application for AppModel {
             installed_applications.len()
         );
 
-        (
-            Self {
-                core,
-                config,
-                config_handler,
-                config_status: None,
-                clock_text: current_local_time(),
-                installed_applications,
-                system_status: SystemStatus::read(),
-                ..Default::default()
-            },
-            Task::none(),
-        )
+        let mut model = Self {
+            core,
+            config,
+            config_handler,
+            config_status: None,
+            clock_text: current_local_time(),
+            installed_applications,
+            system_status: SystemStatus::read(),
+            standalone,
+            ..Default::default()
+        };
+
+        // A standalone process owns the lifetime of its desktop surfaces.
+        // Restore the user's selected layout as soon as its Wayland runtime starts.
+        let mut startup_tasks = Vec::new();
+        if standalone {
+            match Mode::from_id(&model.config.mode) {
+                Mode::Hybrid => {
+                    startup_tasks.push(model.open_panel_surfaces());
+                    startup_tasks.push(model.open_dock_surfaces());
+                }
+                Mode::Panel => startup_tasks.push(model.open_panel_surfaces()),
+                Mode::Dock => startup_tasks.push(model.open_dock_surfaces()),
+            }
+        }
+
+        (model, Task::batch(startup_tasks))
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
@@ -827,6 +842,23 @@ impl cosmic::Application for AppModel {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        if self.standalone {
+            let status = format!(
+                "Standalone runtime · {} · {}",
+                Mode::from_id(&self.config.mode).label(),
+                Style::from_id(&self.config.style).label()
+            );
+            return widget::column(vec![])
+                .push(widget::text("MY COSMIC PANEL").size(20))
+                .push(widget::text(status).size(12))
+                .push(widget::text("Your configured panel and dock surfaces are managed by this process.").size(11))
+                .push(widget::divider::horizontal::default())
+                .push(panel_preview(&self.view_data()))
+                .spacing(12)
+                .padding(20)
+                .into();
+        }
+
         self.core
             .applet
             .icon_button("view-grid-symbolic")
@@ -1761,7 +1793,11 @@ impl cosmic::Application for AppModel {
     }
 
     fn style(&self) -> Option<cosmic::iced::theme::Style> {
-        Some(cosmic::applet::style())
+        if self.standalone {
+            None
+        } else {
+            Some(cosmic::applet::style())
+        }
     }
 }
 
