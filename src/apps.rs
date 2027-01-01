@@ -15,10 +15,13 @@ pub fn discover_installed_applications() -> Vec<InstalledApplication> {
 
     let mut applications: Vec<InstalledApplication> =
         cosmic::desktop::load_applications(&locales, false, None)
-            .map(|entry| InstalledApplication {
-                name: entry.name,
-                desktop_file: entry.path,
-                icon: entry.icon.as_cosmic_icon(),
+            .filter_map(|entry| {
+                let desktop_file = entry.path?;
+                Some(InstalledApplication {
+                    name: entry.name,
+                    desktop_file,
+                    icon: entry.icon.as_cosmic_icon(),
+                })
             })
             .filter(|application| !application.name.trim().is_empty())
             .collect();
