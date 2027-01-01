@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           my-cosmic-panel
-Version:        0.2.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        Hybrid panel and dock applet for COSMIC Desktop
 License:        GPL-2.0-or-later
@@ -65,5 +65,9 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metain
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
 %changelog
+* Fri Jan 01 2027 MycoPixel <noreply@github.com> - 0.2.1-1
+- Show real surface controls at the top of the popup, make options scrollable
+  and open surfaces when selecting a layout mode
+
 * Fri Jan 01 2027 MycoPixel <noreply@github.com> - 0.2.0-1
 - Initial Fedora packaging for the COSMIC applet prototype

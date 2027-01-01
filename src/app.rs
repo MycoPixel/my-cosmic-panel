@@ -921,12 +921,60 @@ impl cosmic::Application for AppModel {
             );
         }
 
+        let panel_surface_button: Element<'_, Message> = if self.panels.is_empty() {
+            widget::button::suggested("Open anchored panel (Wayland)")
+                .on_press(Message::OpenPanel)
+                .into()
+        } else {
+            widget::button::text(format!(
+                "Close anchored panel ({} surface(s))",
+                self.panels.len()
+            ))
+            .on_press(Message::ClosePanel)
+            .into()
+        };
+        let dock_surface_button: Element<'_, Message> = if self.layer_docks.is_empty() {
+            widget::button::suggested("Open anchored dock (Wayland)")
+                .on_press(Message::OpenLayerDock)
+                .into()
+        } else {
+            widget::button::text(format!(
+                "Close anchored dock ({} surface(s))",
+                self.layer_docks.len()
+            ))
+            .on_press(Message::CloseLayerDock)
+            .into()
+        };
+        let floating_dock_button: Element<'_, Message> = if self.dock_window.is_some() {
+            widget::button::text("Close independent floating dock")
+                .on_press(Message::CloseDock)
+                .into()
+        } else {
+            widget::button::text("Open independent floating dock")
+                .on_press(Message::OpenDock)
+                .into()
+        };
+        let surface_status = format!(
+            "Real surfaces: panel {} · dock {} · floating {}",
+            if self.panels.is_empty() { "off" } else { "on" },
+            if self.layer_docks.is_empty() { "off" } else { "on" },
+            if self.dock_window.is_some() { "on" } else { "off" },
+        );
+
         let mut content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
             .push(
                 widget::text(format!("{} layout · {} appearance", mode.label(), style.label()))
                     .size(11),
             )
+            .push(widget::divider::horizontal::default())
+            .push(widget::text("REAL SURFACES (WAYLAND)").size(12))
+            .push(panel_surface_button)
+            .push(dock_surface_button)
+            .push(floating_dock_button)
+            .push(widget::text(surface_status).size(10))
+            .push(widget::text("Tip: choosing a layout mode also opens its real surface(s).").size(10))
+            .push_maybe(self.config_status.as_ref().map(|status| widget::text(status).size(10)))
             .push(widget::divider::horizontal::default())
             .push(widget::text("VISUAL STYLE").size(12))
             .push(styles)
@@ -972,35 +1020,6 @@ impl cosmic::Application for AppModel {
                 widget::toggler(self.config.show_running_indicators)
                     .on_toggle(Message::ToggleRunningIndicators),
             ))
-            .push(if !self.layer_docks.is_empty() {
-                widget::button::text(format!(
-                    "Close anchored dock ({} surface(s))",
-                    self.layer_docks.len()
-                ))
-                .on_press(Message::CloseLayerDock)
-            } else {
-                widget::button::text("Open anchored dock (Wayland)")
-                    .on_press(Message::OpenLayerDock)
-            })
-            .push(if !self.panels.is_empty() {
-                widget::button::text(format!(
-                    "Close anchored panel ({} surface(s))",
-                    self.panels.len()
-                ))
-                .on_press(Message::ClosePanel)
-            } else {
-                widget::button::text("Open anchored panel (Wayland)")
-                    .on_press(Message::OpenPanel)
-            })
-            .push({
-                let dock_control: Element<'_, Message> = if self.dock_window.is_some() {
-                    widget::button::text("Close independent dock").on_press(Message::CloseDock).into()
-                } else {
-                    widget::button::text("Open independent dock").on_press(Message::OpenDock).into()
-                };
-                dock_control
-            })
-            .push(widget::divider::horizontal::default())
             .push(widget::divider::horizontal::default())
             .push(
                 widget::row(vec![])
@@ -1258,10 +1277,6 @@ impl cosmic::Application for AppModel {
             .push(widget::divider::horizontal::default())
             .push(panel_preview(&self.view_data()));
 
-        if let Some(status) = &self.config_status {
-            content = content.push(widget::text(status.clone()).size(10));
-        }
-
         content = content
             .push(
                 widget::text(format!(
@@ -1271,6 +1286,7 @@ impl cosmic::Application for AppModel {
                 .size(10),
             )
             .spacing(10);
+        let content = widget::scrollable(content).height(Length::Fixed(560.0));
         self.core.applet.popup_container(content).into()
     }
 
@@ -1333,7 +1349,36 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::SelectStyle(value) => self.config.style = value.id().into(),
-            Message::SelectMode(value) => self.config.mode = value.id().into(),
+            Message::SelectMode(value) => {
+                self.config.mode = value.id().into();
+                self.config_status = None;
+                let want_dock = !matches!(value, Mode::Panel);
+                let want_panel = !matches!(value, Mode::Dock);
+                let mut tasks = Vec::new();
+                if want_dock {
+                    if self.layer_docks.is_empty() {
+                        tasks.push(self.open_dock_surfaces());
+                    }
+                } else if !self.layer_docks.is_empty() {
+                    tasks.push(self.close_docks());
+                }
+                if want_panel {
+                    if self.panels.is_empty() {
+                        tasks.push(self.open_panel_surfaces());
+                    }
+                } else if !self.panels.is_empty() {
+                    tasks.push(self.close_panels());
+                }
+                if !tasks.is_empty() {
+                    follow_up_task = Task::batch(tasks);
+                }
+                if self.config_status.is_none() {
+                    self.config_status = Some(format!(
+                        "Mode set to {}; real surface visibility updated",
+                        value.label()
+                    ));
+                }
+            }
             Message::SelectPanelEdge(value) => {
                 self.config.panel_edge = value.id().into();
                 follow_up_task = self.recreate_anchored(false, true);
