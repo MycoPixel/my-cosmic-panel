@@ -55,6 +55,7 @@ install -Dm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalabl
 unset RUSTFLAGS
 cargo test --release --locked
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/my-cosmic-panel.desktop
 appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %files
