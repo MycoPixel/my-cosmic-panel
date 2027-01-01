@@ -1,4 +1,4 @@
-use crate::app::Message;
+use crate::{app::Message, apps::InstalledApplication};
 use cosmic::{widget, Element};
 
 pub(crate) fn launcher(style: &str) -> Element<'static, Message> {
@@ -12,23 +12,38 @@ pub(crate) fn launcher(style: &str) -> Element<'static, Message> {
 }
 
 pub(crate) fn applications(
-    installed_applications: &[String],
+    installed_applications: &[InstalledApplication],
     compact_icons: bool,
     _style: &str,
 ) -> Element<'static, Message> {
-    let visible: Vec<&str> = installed_applications
+    let visible = installed_applications
         .iter()
-        .take(if compact_icons { 6 } else { 4 })
-        .map(String::as_str)
-        .collect();
+        .take(if compact_icons { 6 } else { 4 });
 
-    let label = if visible.is_empty() {
-        "No applications found".to_string()
+    let mut row = widget::row(vec![]).spacing(8);
+    let mut count = 0;
+
+    for application in visible {
+        let icon = widget::icon::icon(application.icon.clone())
+            .size(if compact_icons { 28 } else { 22 });
+
+        if compact_icons {
+            row = row.push(icon);
+        } else {
+            let item = widget::column(vec![])
+                .push(icon)
+                .push(widget::text(application.name.clone()).size(9))
+                .spacing(2);
+            row = row.push(item);
+        }
+        count += 1;
+    }
+
+    if count == 0 {
+        widget::text("No applications found").size(11).into()
     } else {
-        visible.join(if compact_icons { " · " } else { "   " })
-    };
-
-    widget::text(label).size(11).into()
+        row.into()
+    }
 }
 
 pub(crate) fn workspaces(style: &str) -> Element<'static, Message> {

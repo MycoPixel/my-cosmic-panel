@@ -2,7 +2,7 @@ use super::shared::{
     applications, bar_spacing, clock, launcher, separator, status_area, surface_padding,
     workspaces,
 };
-use crate::{app::Message, config::Config};
+use crate::{app::Message, apps::InstalledApplication, config::Config};
 use cosmic::{widget, Element};
 
 fn bar(
@@ -12,7 +12,7 @@ fn bar(
     show_applications: bool,
     clock_text: &str,
     style: &str,
-    installed_applications: &[String],
+    installed_applications: &[InstalledApplication],
 ) -> Element<'static, Message> {
     let mut contents = widget::row(vec![]);
     let mut has_component = false;
@@ -64,7 +64,7 @@ pub(crate) fn preview(
     config: &Config,
     clock_text: &str,
     style: &str,
-    installed_applications: &[String],
+    installed_applications: &[InstalledApplication],
 ) -> Element<'static, Message> {
     bar("PANEL · FULL WIDTH", config, true, true, clock_text, style, installed_applications)
 }

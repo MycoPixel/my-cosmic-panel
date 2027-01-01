@@ -2,14 +2,14 @@ mod dock;
 mod panel;
 mod shared;
 
-use crate::{app::Message, config::Config};
+use crate::{app::Message, apps::InstalledApplication, config::Config};
 use cosmic::Element;
 
 /// Builds the layout preview by composing the independent panel and dock views.
 pub fn panel_preview(
     config: &Config,
     clock_text: &str,
-    installed_applications: &[String],
+    installed_applications: &[InstalledApplication],
 ) -> Element<'static, Message> {
     let style = config.style.as_str();
     let mut preview = cosmic::widget::column(vec![])

@@ -1,7 +1,7 @@
 use super::shared::{
     applications, bar_spacing, clock, launcher, separator, surface_padding, workspaces,
 };
-use crate::{app::Message, config::Config};
+use crate::{app::Message, apps::InstalledApplication, config::Config};
 use cosmic::{widget, Element};
 
 fn label(style: &str) -> &'static str {
@@ -17,9 +17,9 @@ pub(crate) fn preview(
     config: &Config,
     clock_text: &str,
     style: &str,
-    installed_applications: &[String],
+    installed_applications: &[InstalledApplication],
 ) -> Element<'static, Message> {
-    let mut contents = widget::row(vec![])
+    let mut contents = widget::row(vec!![])
         .push(launcher(style))
         .push(separator(style))
         .push(applications(installed_applications, config.compact_icons, style));

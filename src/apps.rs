@@ -1,18 +1,27 @@
-//! Discovery of installed applications through FreeDesktop desktop entries.
+//! Discovery of installed applications and their desktop-themed icons.
 
-/// Return the names of launchable applications registered on this system.
-///
-/// libcosmic uses the standard FreeDesktop application directories and
-/// filters entries marked as hidden or otherwise unavailable.
-pub fn discover_installed_applications() -> Vec<String> {
+use cosmic::desktop::IconSourceExt;
+
+/// An installed application with its localized name and resolved icon.
+pub struct InstalledApplication {
+    pub name: String,
+    pub icon: cosmic::widget::icon::Handle,
+}
+
+/// Return launchable applications registered on this system.
+pub fn discover_installed_applications() -> Vec<InstalledApplication> {
     let locales = cosmic::desktop::fde::get_languages_from_env();
 
-    let mut applications: Vec<String> = cosmic::desktop::load_applications(&locales, false, None)
-        .map(|entry| entry.name)
-        .filter(|name| !name.trim().is_empty())
-        .collect();
+    let mut applications: Vec<InstalledApplication> =
+        cosmic::desktop::load_applications(&locales, false, None)
+            .map(|entry| InstalledApplication {
+                name: entry.name,
+                icon: entry.icon.as_cosmic_icon(),
+            })
+            .filter(|application| !application.name.trim().is_empty())
+            .collect();
 
-    applications.sort_by_key(|name| name.to_lowercase());
-    applications.dedup();
+    applications.sort_by_key(|application| application.name.to_lowercase());
+    applications.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
     applications
 }

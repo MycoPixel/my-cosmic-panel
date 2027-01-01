@@ -46,7 +46,7 @@ pub struct AppModel {
     config_handler: Option<cosmic_config::Config>,
     config_status: Option<String>,
     clock_text: String,
-    installed_applications: Vec<String>,
+    installed_applications: Vec<crate::apps::InstalledApplication>,
 }
 
 #[derive(Debug, Clone)]
