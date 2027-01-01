@@ -68,6 +68,7 @@ pub enum Message {
     MoveFavoriteDown(String),
     SearchApplications(String),
     RefreshApplications,
+    RemoveUnavailableFavorites,
     OpenDock,
     OpenLayerDock,
     CloseLayerDock,
@@ -328,6 +329,11 @@ impl cosmic::Application for AppModel {
         if matching_count == 0 {
             application_rows = application_rows.push(widget::text("No matching applications").size(11));
         }
+        let unavailable_favorites = self.config.favorites.iter().filter(|favorite| {
+            !self.installed_applications.iter().any(|application| {
+                application.desktop_file.to_string_lossy() == favorite.as_str()
+            })
+        }).count();
         let mut pinned_rows = widget::column(vec![]).spacing(2);
         for (index, favorite) in self.config.favorites.iter().enumerate() {
             let name = self.installed_applications.iter()
@@ -361,6 +367,12 @@ impl cosmic::Application for AppModel {
         content = content
             .push(widget::text("PINNED ORDER").size(11))
             .push(pinned_rows)
+            .push(if unavailable_favorites > 0 {
+                widget::button::text(format!("Remove {unavailable_favorites} unavailable favorite(s)"))
+                    .on_press(Message::RemoveUnavailableFavorites)
+            } else {
+                widget::text("All pinned applications are available").size(10)
+            })
             .push(widget::text(format!(
                 "{} applications · {} pinned",
                 self.installed_applications.len(),
@@ -397,6 +409,7 @@ impl cosmic::Application for AppModel {
                 | Message::ToggleFavorite(_)
                 | Message::MoveFavoriteUp(_)
                 | Message::MoveFavoriteDown(_)
+                | Message::RemoveUnavailableFavorites
         );
 
         let mut follow_up_task = Task::none();
@@ -456,6 +469,16 @@ impl cosmic::Application for AppModel {
                     "Application catalog refreshed: {} applications found",
                     self.installed_applications.len()
                 ));
+            }
+            Message::RemoveUnavailableFavorites => {
+                let before = self.config.favorites.len();
+                self.config.favorites.retain(|favorite| {
+                    self.installed_applications.iter().any(|application| {
+                        application.desktop_file.to_string_lossy() == favorite.as_str()
+                    })
+                });
+                let removed = before - self.config.favorites.len();
+                self.config_status = Some(format!("Removed {removed} unavailable favorite(s)"));
             }
             Message::OpenLayerDock => {
                 if self.layer_dock.is_none() {
