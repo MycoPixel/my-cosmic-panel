@@ -3,13 +3,10 @@
 A hybrid panel-and-dock project for the COSMIC desktop, written in Rust with
 [libcosmic](https://github.com/pop-os/libcosmic).
 
-**Status: early prototype (0.2.1).** The applet now implements an anchored
-layer-shell panel and dock, running-window tracking and controls, workspace
-switching, live battery/network indicators, multi-monitor selection, auto-hide
-for both surfaces, keyboard/touch interactions, installation tooling, Fedora
-RPM and Debian package definitions, and a GitHub Actions workflow that builds
-RPM and DEB artifacts. It is still not a complete replacement for
-`cosmic-panel`, and the COSMIC-specific runtime behavior needs validation on a
+**Status: early prototype (0.2.1).** The primary entry point is a standalone
+desktop application that owns the independent layer-shell panel and dock
+surfaces. The optional COSMIC applet is only a launcher for that application;
+it is not the panel itself. Runtime behavior still requires validation in a
 live COSMIC/Wayland session.
 
 ## Direction
@@ -141,24 +138,33 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 
 ## Standalone desktop mode and autostart
 
-The applet and standalone application have separate desktop entries. The
-standalone launcher is visible in the desktop application menu and starts the
-configured panel/dock surfaces with `--standalone`; it does not disable or
-replace the native COSMIC panel.
+The normal `my-cosmic-panel` command and desktop-menu launcher start the
+independent desktop runtime. No applet needs to be added to the native COSMIC
+panel. The optional applet is a separate launcher; it is not the panel itself.
 
-The standalone runtime has its own settings window for layout, appearance,
-monitor selection, application favorites, compositor diagnostics and login
-startup. Closing that settings window leaves the panel and dock running.
-Closing the standalone runtime's main window ends the process and releases
-the surfaces it owns.
+The standalone runtime creates the configured panel/dock surfaces at startup.
+Its settings window controls layout, appearance, monitor selection, application
+favorites, compositor diagnostics and login startup. Closing settings leaves
+the panel and dock running. Closing the runtime's main window ends the process
+and releases the surfaces it owns.
 
-Only one standalone instance can own the panel/dock surfaces at a time. A
-second launch reports that the runtime is already active and exits without
-creating duplicate surfaces. The applet remains a separate optional entry.
+Running `my-cosmic-panel` with no arguments starts the standalone runtime.
+`--standalone` remains a supported explicit alias. Only one standalone
+instance can own the surfaces at a time; a second launch reports that the
+runtime is already active and exits without creating duplicates.
+
+The optional applet is deliberately not installed by default. Its desktop
+entry uses `--applet` and its popup offers **Launch My Cosmic Panel**. Install
+it only when you specifically want a launcher in the native COSMIC panel:
+
+```bash
+sudo make install-applet
+sudo make uninstall-applet
+```
 
 Automatic startup is opt-in and belongs to the current user. It can be changed
-with the **Start My Cosmic Panel when I log in** switch in the settings window,
-or from the command line:
+with the **Start My Cosmic Panel when I log in** switch in settings, or from
+the command line:
 
 ```bash
 my-cosmic-panel --enable-autostart
@@ -169,15 +175,11 @@ my-cosmic-panel --disable-autostart
 These commands create or remove
 `$XDG_CONFIG_HOME/autostart/my-cosmic-panel.desktop` (or
 `~/.config/autostart/my-cosmic-panel.desktop` when `XDG_CONFIG_HOME` is not
-set). They do not require root and do not alter the applet entry or system
-configuration. Launch standalone mode manually with
-`my-cosmic-panel --standalone`. The advisory lock is released automatically
-when the process exits; it does not rely on removing a stale PID file. The
-native COSMIC panel is left untouched.
+set). They do not require root and do not alter system configuration.
 
 ## Install and uninstall
 
-The Makefile installs the binary, applet and standalone desktop entries,
+The Makefile installs the binary and standalone desktop entry,
 AppStream metadata and scalable icon under `/usr` by default. Use `DESTDIR` for staged packaging tests
 or `PREFIX` for a custom prefix:
 
@@ -234,8 +236,9 @@ make deb
 ```
 
 The package is written to `dist/deb/my-cosmic-panel_<version>_<architecture>.deb`.
-It installs the same binary, desktop entry, AppStream metadata and scalable
-icon as `make install`. The script reads the version from `Cargo.toml` and uses
+It installs the same standalone binary, desktop launcher, AppStream metadata
+and scalable icon as `make install`. The optional applet entry is not part of
+RPM or DEB packages. The script reads the version from `Cargo.toml` and uses
 `dpkg --print-architecture` for the package architecture.
 
 ### GitHub Actions packages
@@ -254,31 +257,27 @@ attaches the generated `.rpm` and `.deb` files.
 ## Runtime testing
 
 `make runtime-test` builds the release binary and runs
-`scripts/runtime-test.sh`. The script always checks `--version`, `--help`,
-desktop-file validation and AppStream metadata. When `WAYLAND_DISPLAY` points
-at a live Wayland socket it launches the applet for eight seconds
-(`MY_COSMIC_PANEL_TEST_SECONDS` overrides this), fails on a panic or early
-exit, and checks that application initialization was reached. Set
-`REQUIRE_WAYLAND=1` to make the script fail rather than skip when no Wayland
-session is present.
+`scripts/runtime-test.sh`. The script validates command-line options,
+autostart behavior, desktop metadata and AppStream metadata. When
+`WAYLAND_DISPLAY` points at a live Wayland socket it smoke-tests both the
+default desktop runtime and the optional applet entry point. These checks prove
+initialization, not visual correctness.
 
-After the smoke test, verify manually in a COSMIC session:
+After the smoke test, verify manually in a live COSMIC session:
 
-1. Add **My Cosmic Panel** from the panel's applet picker.
-2. Open the popup/settings window and change style, mode, panel and dock edge,
-   dock/panel monitor, auto-hide and running-indicator settings; open the
-   anchored panel and dock. Confirm the dock uses a row on top/bottom and a
-   column on left/right.
-3. Move the pointer out of each auto-hidden surface, then enter the four-pixel
-   edge strip and confirm it reveals again; repeat with a touch press if
-   supported.
-4. With the popup or an anchored surface focused, test `Esc`, `F1`, `Ctrl+L`,
-   `Ctrl+R` and `Ctrl+1`–`Ctrl+9`.
-5. Launch and close real applications and confirm running indicators, window
-   focus, window close and workspace switching.
-6. On a multi-monitor setup, test Active, All outputs and each specific output
-   for the panel and dock, then disconnect/reconnect a display.
-7. Check that battery/charging and wired/wireless network labels update.
+1. Launch **My Cosmic Panel** from the desktop application menu (or run
+   `my-cosmic-panel`). Confirm a real panel and dock appear without adding the
+   optional applet to the native panel.
+2. Open settings and change style, mode, panel and dock edge, dock/panel
+   monitor, auto-hide and running-indicator settings.
+3. Confirm the dock uses a row on top/bottom and a column on left/right.
+4. Move the pointer out of each auto-hidden surface, then enter the four-pixel
+   edge strip and confirm it reveals again; repeat with touch if supported.
+5. Test keyboard shortcuts, running-window markers, window focus/close and
+   workspace switching with real applications.
+6. With multiple displays, test Active, All outputs and a specific output for
+   the panel and dock, then disconnect/reconnect a display.
+7. Check coexistence with the native COSMIC panel and shutdown cleanup.
 
 ## Roadmap
 
