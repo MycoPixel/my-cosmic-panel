@@ -96,6 +96,31 @@ else
     fail "applet exited early with status $status"
 fi
 
+STANDALONE_LOG="$(mktemp "${TMPDIR:-/tmp}/my-cosmic-panel-standalone.XXXXXX.log")"
+trap 'rm -f "$STANDALONE_LOG"' EXIT
+
+printf 'Launching standalone runtime for %s seconds (log: %s)\\n' "$DURATION" "$STANDALONE_LOG"
+set +e
+timeout --signal=TERM "$DURATION" "$BIN" --standalone >"$STANDALONE_LOG" 2>&1
+standalone_status=$?
+set -e
+
+if grep -Eq "panicked at|thread '.*' panicked|fatal runtime error" "$STANDALONE_LOG"; then
+    cat "$STANDALONE_LOG" >&2
+    fail "standalone runtime panicked during the smoke test"
+fi
+if [[ $standalone_status -eq 124 || $standalone_status -eq 0 ]]; then
+    if grep -q "My Cosmic Panel: discovered" "$STANDALONE_LOG"; then
+        pass "standalone runtime initialized and stayed alive for ${DURATION}s"
+    else
+        cat "$STANDALONE_LOG" >&2
+        fail "standalone runtime did not reach application initialization"
+    fi
+else
+    cat "$STANDALONE_LOG" >&2
+    fail "standalone runtime exited early with status $standalone_status"
+fi
+
 cat <<'MANUAL'
 Runtime smoke test passed. Still verify manually in COSMIC:
   1. Add My Cosmic Panel from the panel applet list.
