@@ -1,7 +1,7 @@
 use crate::components::panel_preview;
 use crate::config::Config;
 use cosmic::cosmic_config::{self, CosmicConfigEntry};
-use cosmic::iced::{window::Id, Length, Limits};
+use cosmic::iced::{event, window, window::Id, Length, Limits};
 use cosmic::prelude::*;
 use cosmic::{widget, Element};
 use std::time::Duration;
@@ -48,6 +48,7 @@ pub struct AppModel {
     clock_text: String,
     installed_applications: Vec<crate::apps::InstalledApplication>,
     application_search: String,
+    dock_window: Option<Id>,
 }
 
 #[derive(Debug, Clone)]
@@ -65,6 +66,11 @@ pub enum Message {
     MoveFavoriteDown(String),
     SearchApplications(String),
     RefreshApplications,
+    OpenDock,
+    DockOpened(Id),
+    DockCloseRequested(Id),
+    DockClosed(Id),
+    CloseDock,
     Tick,
 }
 
@@ -116,7 +122,24 @@ impl cosmic::Application for AppModel {
     fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick)
+        let dock_window = self.dock_window;
+        cosmic::iced::Subscription::batch([
+            cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            event::listen_with(move |event, _, id| {
+                if Some(id) != dock_window {
+                    return None;
+                }
+                if let cosmic::iced::Event::Window(window_event) = event {
+                    match window_event {
+                        window::Event::CloseRequested => Some(Message::DockCloseRequested(id)),
+                        window::Event::Closed => Some(Message::DockClosed(id)),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            }),
+        ])
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -125,7 +148,10 @@ impl cosmic::Application for AppModel {
             .into()
     }
 
-    fn view_window(&self, _id: Id) -> Element<'_, Message> {
+    fn view_window(&self, id: Id) -> Element<'_, Message> {
+        if self.dock_window == Some(id) {
+            return crate::components::dock_window(&self.config, &self.clock_text, &self.installed_applications);
+        }
         let style = Style::from_id(&self.config.style);
         let mode = Mode::from_id(&self.config.mode);
         let styles = widget::row(vec![])
@@ -182,6 +208,11 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
+            .push(if self.dock_window.is_some() {
+                widget::text("Independent dock window is open").size(10)
+            } else {
+                widget::button::text("Open independent dock").on_press(Message::OpenDock)
+            })
             .push(widget::divider::horizontal::default())
             .push(widget::divider::horizontal::default())
             .push(
@@ -324,6 +355,28 @@ impl cosmic::Application for AppModel {
                     "Application catalog refreshed: {} applications found",
                     self.installed_applications.len()
                 ));
+            }
+            Message::OpenDock => {
+                if self.dock_window.is_none() {
+                    let (id, open_task) = window::open(window::Settings {
+                        decorations: false,
+                        ..Default::default()
+                    });
+                    self.dock_window = Some(id);
+                    return open_task.map(|id| cosmic::Action::App(Message::DockOpened(id)));
+                }
+            }
+            Message::DockOpened(_id) => {}
+            Message::DockCloseRequested(id) => return window::close(id),
+            Message::DockClosed(id) => {
+                if self.dock_window == Some(id) {
+                    self.dock_window = None;
+                }
+            }
+            Message::CloseDock => {
+                if let Some(id) = self.dock_window {
+                    return window::close(id);
+                }
             }
             Message::LaunchApplication(desktop_file) => {
                 match std::process::Command::new("gio")

@@ -36,12 +36,9 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 - Live local clock in the preview.
 - Persistent application favorites, selectable from the full installed-app catalog with live name search and a scrollable list.
 - Manual refresh of the installed-application catalog without restarting the applet.
+- An initial independent floating dock window with pinned-app launching and an in-window close control.
 
-The preview is not a live desktop panel or dock. The launcher, workspace labels
-and network/power indicators are illustrative placeholders. The application
-catalog can be pinned to the dock preview and pinned applications can be
-launched; window tracking, workspace control, system indicators, auto-hide
-and multi-monitor behavior are not implemented.
+The panel remains a preview. The dock can now be opened in a separate, undecorated floating window, but it is not yet anchored to a screen edge or managed as a Wayland layer-shell surface. The launcher, workspace labels and network/power indicators are illustrative placeholders. Window tracking, workspace control, system indicators, auto-hide and multi-monitor behavior are not implemented.
 
 ## Build
 
@@ -80,7 +77,8 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 - [x] Clock, workspace and compact-icon preview controls.
 - [x] Persist settings using `cosmic-config`.
 - [x] Live local clock in the preview.
-- [ ] Implement an independent dock surface and lifecycle.
+- [x] Add an initial independent floating dock window and close lifecycle.
+- [ ] Anchor the dock to a screen edge using a dedicated layer-shell surface.
 - [x] Discover installed applications, pin favorites and launch pinned apps.
 - [ ] Add running-app indicators and window tracking.
 - [ ] Implement panel layout, edge/position and auto-hide.

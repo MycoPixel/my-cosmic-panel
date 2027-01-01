@@ -3,7 +3,7 @@ mod panel;
 mod shared;
 
 use crate::{app::Message, apps::InstalledApplication, config::Config};
-use cosmic::Element;
+use cosmic::{widget, Element};
 
 /// Builds the layout preview by composing the independent panel and dock views.
 pub fn panel_preview(
@@ -27,4 +27,17 @@ pub fn panel_preview(
     }
 
     preview.spacing(8).into()
+}
+
+/// Builds the standalone floating dock window.
+pub fn dock_window(
+    config: &Config,
+    clock_text: &str,
+    installed_applications: &[InstalledApplication],
+) -> Element<'static, Message> {
+    widget::column(vec![])
+        .push(dock::surface(config, clock_text, config.style.as_str(), installed_applications))
+        .push(widget::button::text("Close dock").on_press(Message::CloseDock))
+        .spacing(8)
+        .into()
 }

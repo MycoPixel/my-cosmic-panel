@@ -13,7 +13,7 @@ fn label(style: &str) -> &'static str {
     }
 }
 
-pub(crate) fn preview(
+pub(crate) fn surface(
     config: &Config,
     clock_text: &str,
     style: &str,
@@ -39,8 +39,17 @@ pub(crate) fn preview(
     let surface = widget::container(contents.spacing(bar_spacing(style)))
         .padding(surface_padding(style));
 
+    surface.into()
+}
+
+pub(crate) fn preview(
+    config: &Config,
+    clock_text: &str,
+    style: &str,
+    installed_applications: &[InstalledApplication],
+) -> Element<'static, Message> {
     widget::column(vec![])
         .push(widget::text(label(style)).size(10))
-        .push(surface)
+        .push(surface(config, clock_text, style, installed_applications))
         .into()
 }
