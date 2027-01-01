@@ -56,7 +56,7 @@ impl InstanceLock {
             let result = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
             if result != 0 {
                 let error = std::io::Error::last_os_error();
-                if matches!(error.raw_os_error(), Some(libc::EWOULDBLOCK) | Some(libc::EAGAIN)) {
+                if error.raw_os_error() == Some(libc::EWOULDBLOCK) {
                     return Err(AcquireError::AlreadyRunning);
                 }
                 return Err(AcquireError::Io(format!(
