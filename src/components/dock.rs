@@ -22,7 +22,7 @@ pub(crate) fn preview(
     let mut contents = widget::row(vec![])
         .push(launcher(style))
         .push(separator(style))
-        .push(applications(installed_applications, config.compact_icons, style));
+        .push(applications(installed_applications, config.compact_icons, style, &config.favorites));
 
     if config.show_workspaces {
         contents = contents

@@ -15,9 +15,11 @@ pub(crate) fn applications(
     installed_applications: &[InstalledApplication],
     compact_icons: bool,
     _style: &str,
+    favorites: &[String],
 ) -> Element<'static, Message> {
     let visible = installed_applications
         .iter()
+        .filter(|application| favorites.contains(&application.desktop_file.to_string_lossy().into_owned()))
         .take(if compact_icons { 6 } else { 4 });
 
     let mut row = widget::row(vec![]).spacing(8);
@@ -43,7 +45,7 @@ pub(crate) fn applications(
     }
 
     if count == 0 {
-        widget::text("No applications found").size(11).into()
+        widget::text(if installed_applications.is_empty() { "No applications found" } else { "Pin applications below to add them to the dock" }).size(11).into()
     } else {
         row.into()
     }

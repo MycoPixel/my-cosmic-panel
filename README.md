@@ -34,11 +34,12 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 - Configurable clock, workspace-switcher and compact-icon preview options.
 - Settings loaded from and saved to `cosmic-config`.
 - Live local clock in the preview.
+- Persistent application favorites, selectable from the installed-app catalog.
 
-The preview is not a live desktop panel or dock. The launcher, application
-names, workspace labels and network/power indicators are illustrative
-placeholders. Only the clock currently reads live system data; application
-launching, window tracking, workspace control, system indicators, auto-hide
+The preview is not a live desktop panel or dock. The launcher, workspace labels
+and network/power indicators are illustrative placeholders. The application
+catalog can be pinned to the dock preview and pinned applications can be
+launched; window tracking, workspace control, system indicators, auto-hide
 and multi-monitor behavior are not implemented.
 
 ## Build
@@ -79,7 +80,7 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 - [x] Persist settings using `cosmic-config`.
 - [x] Live local clock in the preview.
 - [ ] Implement an independent dock surface and lifecycle.
-- [ ] Add application discovery, favorites and pinned apps.
+- [x] Discover installed applications, pin favorites and launch pinned apps.
 - [ ] Add running-app indicators and window tracking.
 - [ ] Implement panel layout, edge/position and auto-hide.
 - [ ] Connect workspace controls and system status indicators.

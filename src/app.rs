@@ -59,6 +59,7 @@ pub enum Message {
     ToggleWorkspaces(bool),
     ToggleCompactIcons(bool),
     LaunchApplication(std::path::PathBuf),
+    ToggleFavorite(String),
     Tick,
 }
 
@@ -177,6 +178,15 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
             .push(widget::divider::horizontal::default())
+            .push(widget::divider::horizontal::default())
+            .push(widget::text("PIN APPLICATIONS").size(12));
+        for application in self.installed_applications.iter().take(12) {
+            let path = application.desktop_file.to_string_lossy().into_owned();
+            let pinned = self.config.favorites.contains(&path);
+            let label = if pinned { format!("★ {}", application.name) } else { format!("＋ {}", application.name) };
+            content = content.push(widget::button::text(label).on_press(Message::ToggleFavorite(path)));
+        }
+        content = content.push(widget::divider::horizontal::default())
             .push(panel_preview(&self.config, &self.clock_text, &self.installed_applications));
 
         if let Some(status) = &self.config_status {
@@ -200,6 +210,7 @@ impl cosmic::Application for AppModel {
                 | Message::ToggleClock(_)
                 | Message::ToggleWorkspaces(_)
                 | Message::ToggleCompactIcons(_)
+                | Message::ToggleFavorite(_)
         );
 
         match message {
@@ -220,6 +231,13 @@ impl cosmic::Application for AppModel {
             Message::ToggleClock(value) => self.config.show_clock = value,
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
+            Message::ToggleFavorite(path) => {
+                if self.config.favorites.iter().any(|favorite| favorite == &path) {
+                    self.config.favorites.retain(|favorite| favorite != &path);
+                } else {
+                    self.config.favorites.push(path);
+                }
+            }
             Message::LaunchApplication(desktop_file) => {
                 match std::process::Command::new("gio")
                     .arg("launch")
