@@ -4,40 +4,42 @@ A hybrid panel-and-dock project for the COSMIC desktop, written in Rust with
 [libcosmic](https://github.com/pop-os/libcosmic).
 
 **Status: early prototype (0.2.0).** The current executable is a COSMIC panel
-applet with a configuration popup. It is not yet a complete replacement for
-`cosmic-panel` and does not yet draw an independent dock or track windows.
+applet with a configuration popup and an illustrative layout preview. It is
+not yet a complete replacement for `cosmic-panel`, and it does not yet create
+an independent dock surface or track application windows.
 
 ## Direction
 
 The project combines ideas from
 [Simple Desktop](https://github.com/Sultech/simple-desktop) and
 [XFCE Ultimate Shell](https://github.com/eixert23/xfce4-ultimate-shell), with
-a native COSMIC/Wayland implementation rather than a port of their desktop
+a native COSMIC/Wayland implementation rather than a port of their desktop-
 specific code.
 
-The intended hybrid experience has two operating modes:
+The intended experience has three modes:
 
-- **Panel mode:** a full desktop panel experience, designed to coexist with or
-  eventually provide an alternative to the standard COSMIC panel.
-- **Dock mode:** a separate dock surface that can run independently of the
+- **Panel only:** a full desktop panel experience.
+- **Dock only:** a separate dock surface that can run independently of the
   standard panel.
-- **Hybrid mode:** use the panel and dock together.
+- **Hybrid:** use the panel and dock together.
 
-Visual presets are planned for **macOS**, **Windows**, **GNOME**, and a native
-**COSMIC** appearance.
+The configuration preview includes visual presets for **COSMIC**, **macOS**,
+**Windows**, and **GNOME**.
 
 ## Current prototype
 
-- Native COSMIC applet entry point and popup.
-- UI controls to select Hybrid, Dock-only and Panel-only modes.
-- UI controls to select COSMIC, macOS, Windows and GNOME visual presets.
-- Toggles for clock, workspace switcher and compact icon preferences.
-- Initial configuration model and COSMIC configuration loading.
+- Native COSMIC applet entry point and configuration popup.
+- Hybrid, Dock-only and Panel-only mode selection.
+- COSMIC, macOS, Windows and GNOME appearance selection in the preview.
+- Configurable clock, workspace-switcher and compact-icon preview options.
+- Settings loaded from and saved to `cosmic-config`.
+- Live local clock in the preview.
 
-The visual preset and mode selectors currently store in-memory choices only;
-they do not yet change the panel/dock rendering. Preference persistence is
-also not yet wired. These controls establish the product direction and UI
-surface, not finished functionality.
+The preview is not a live desktop panel or dock. The launcher, application
+names, workspace labels and network/power indicators are illustrative
+placeholders. Only the clock currently reads live system data; application
+launching, window tracking, workspace control, system indicators, auto-hide
+and multi-monitor behavior are not implemented.
 
 ## Build
 
@@ -46,7 +48,7 @@ libraries required by libcosmic. On Fedora, a useful starting point is:
 
 ```bash
 sudo dnf install cargo rustc gcc gcc-c++ cmake pkgconf-pkg-config \
-  fontconfig-devel freetype-devel expat-devel libxkbcommon-devel
+  fontconfig-devel freetype-devel expat-devel libxkbcommon-devel wayland-devel
 ```
 
 Then:
@@ -70,16 +72,17 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 
 ## Roadmap
 
-- [x] Native COSMIC applet scaffold and popup.
-- [x] Initial hybrid/panel/dock mode selector.
-- [x] Initial COSMIC/macOS/Windows/GNOME style selector.
-- [x] Clock, workspace and compact-icon preference controls.
-- [ ] Persist settings using cosmic-config.
+- [x] Native COSMIC applet scaffold and configuration popup.
+- [x] Hybrid, panel-only and dock-only preview modes.
+- [x] COSMIC, macOS, Windows and GNOME preview presets.
+- [x] Clock, workspace and compact-icon preview controls.
+- [x] Persist settings using `cosmic-config`.
+- [x] Live local clock in the preview.
 - [ ] Implement an independent dock surface and lifecycle.
 - [ ] Add application discovery, favorites and pinned apps.
 - [ ] Add running-app indicators and window tracking.
 - [ ] Implement panel layout, edge/position and auto-hide.
-- [ ] Add workspace controls and clock/calendar surfaces.
+- [ ] Connect workspace controls and system status indicators.
 - [ ] Add multi-monitor support and keyboard/touch interactions.
 - [ ] Add Fedora packaging, install/uninstall and runtime testing.
 
