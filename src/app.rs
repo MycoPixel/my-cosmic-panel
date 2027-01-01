@@ -1626,6 +1626,21 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::TogglePopup => {
+                if self.standalone {
+                    // Dock launchers in desktop mode open the real settings
+                    // window. Applet popup APIs are only valid for applet mode.
+                    if let Some(id) = self.settings_window {
+                        return window::close(id);
+                    }
+                    let (id, open_task) = window::open(window::Settings {
+                        size: cosmic::iced::Size::new(840.0, 760.0),
+                        resizable: true,
+                        ..Default::default()
+                    });
+                    self.settings_window = Some(id);
+                    return open_task.map(|id| cosmic::Action::App(Message::SettingsOpened(id)));
+                }
+
                 return if let Some(id) = self.popup.take() {
                     cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(id)
                 } else {
