@@ -188,12 +188,16 @@ pub(crate) fn status_area(style: &str, status: &SystemStatus) -> Element<'static
     widget::text(label).size(11).into()
 }
 
-pub(crate) fn separator(style: &str) -> Element<'static, Message> {
-    let symbol = match style {
-        "macos" => "•",
-        "gnome" => "·",
-        "windows" => "│",
-        _ => "│",
+pub(crate) fn separator(style: &str, vertical: bool) -> Element<'static, Message> {
+    let symbol = if vertical {
+        "─"
+    } else {
+        match style {
+            "macos" => "•",
+            "gnome" => "·",
+            "windows" => "│",
+            _ => "│",
+        }
     };
     widget::text(symbol).size(12).into()
 }
