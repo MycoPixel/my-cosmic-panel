@@ -20,6 +20,10 @@ jobs:
         run: cargo check --locked
       - name: Test
         run: cargo test --locked
+      - name: Build runtime smoke-test binary
+        run: cargo build --release --locked
+      - name: Run non-interactive runtime smoke tests
+        run: MY_COSMIC_PANEL_BIN=target/release/my-cosmic-panel ./scripts/runtime-test.sh
       - name: Validate desktop metadata
         run: |
           desktop-file-validate resources/com.mycopixel.MyCosmicPanel.desktop
