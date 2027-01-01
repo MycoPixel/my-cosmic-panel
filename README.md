@@ -37,10 +37,10 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 - Live local clock in the preview.
 - Persistent application favorites, selectable from the full installed-app catalog with live name search and a scrollable list.
 - Manual refresh of the installed-application catalog without restarting the applet.
-- An experimental Wayland layer-shell dock anchored to the bottom edge of the active output, alongside the independent floating-window fallback.
+- An experimental Wayland layer-shell dock anchored to the bottom edge of the active output, with pointer-triggered auto-hide and the independent floating-window fallback.
 - An independent floating dock window with a content-aware opening width, pinned-app launching and close controls.
 
-The panel remains a preview. The anchored dock uses the Wayland layer-shell protocol and therefore depends on compositor support; the undecorated floating window remains available as a manual fallback. The launcher, workspace labels and network/power indicators are illustrative placeholders. Window tracking, workspace control, system indicators, auto-hide and multi-monitor behavior are not implemented.
+The panel remains a preview. The anchored dock uses the Wayland layer-shell protocol and therefore depends on compositor support; the undecorated floating window remains available as a manual fallback. Dock auto-hide is an initial experimental implementation and still needs runtime validation on COSMIC/Wayland. The launcher, workspace labels and network/power indicators are illustrative placeholders. Window tracking, workspace control, system indicators, panel auto-hide and multi-monitor behavior are not implemented.
 
 ## Build
 
@@ -83,7 +83,8 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 - [x] Add an initial experimental layer-shell dock anchored to the active output's bottom edge.
 - [x] Discover installed applications, pin favorites and launch pinned apps.
 - [ ] Add running-app indicators and window tracking.
-- [ ] Implement panel layout, edge/position and auto-hide.
+- [x] Add an initial experimental pointer-triggered auto-hide option for the anchored dock (runtime validation pending).
+- [ ] Implement panel layout, edge/position and panel auto-hide.
 - [ ] Connect workspace controls and system status indicators.
 - [ ] Add multi-monitor support and keyboard/touch interactions.
 - [ ] Add Fedora packaging, install/uninstall and runtime testing.

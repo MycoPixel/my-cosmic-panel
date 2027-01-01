@@ -399,6 +399,8 @@ impl cosmic::Application for AppModel {
                 | Message::MoveFavoriteDown(_)
         );
 
+        let mut follow_up_task = Task::none();
+
         match message {
             Message::TogglePopup => {
                 return if let Some(id) = self.popup.take() {
@@ -422,7 +424,7 @@ impl cosmic::Application for AppModel {
                 if !value {
                     if let Some(id) = self.layer_dock {
                         self.dock_hidden = false;
-                        return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, 16, 0).map(cosmic::Action::App);
+                        follow_up_task = cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, 16, 0).map(cosmic::Action::App);
                     }
                 }
             }
@@ -576,7 +578,7 @@ impl cosmic::Application for AppModel {
             });
         }
 
-        Task::none()
+        follow_up_task
     }
 
     fn style(&self) -> Option<cosmic::iced::theme::Style> { Some(cosmic::applet::style()) }
