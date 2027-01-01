@@ -374,7 +374,7 @@ impl cosmic::Application for AppModel {
                     widget::button::text(favorite_label)
                         .on_press(Message::LaunchApplication(application.desktop_file.clone()))
                 } else {
-                    widget::text(favorite_label)
+                    widget::button::text(favorite_label)
                 })
                 .push(up_button)
                 .push(down_button);
