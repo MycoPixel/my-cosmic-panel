@@ -39,6 +39,7 @@ fn build_contents(
             &config.favorites,
             data.windows,
             config.show_running_indicators,
+            vertical,
         ));
     }
     if config.show_workspaces {
