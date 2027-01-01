@@ -109,12 +109,16 @@ pub(crate) fn applications(
     }
 }
 
-pub(crate) fn workspaces(style: &str, workspaces: &[WorkspaceInfo]) -> Element<'static, Message> {
+pub(crate) fn workspaces(
+    style: &str,
+    workspaces: &[WorkspaceInfo],
+    vertical: bool,
+) -> Element<'static, Message> {
     if workspaces.is_empty() {
         return widget::text("Workspaces unavailable").size(11).into();
     }
 
-    let mut row = widget::row(vec![]).spacing(4);
+    let mut items: Vec<Element<'static, Message>> = Vec::new();
     for (index, workspace) in workspaces.iter().enumerate() {
         let name = if workspace.name.trim().is_empty() {
             format!("{}", index + 1)
@@ -140,19 +144,32 @@ pub(crate) fn workspaces(style: &str, workspaces: &[WorkspaceInfo]) -> Element<'
             }
         };
 
-        if workspace.can_activate && !workspace.active {
-            row = row.push(
-                widget::button::text(label)
-                    .on_press(Message::ActivateWorkspace(workspace.id))
-                    .padding([2, 6]),
-            );
+        let button: Element<'static, Message> = if workspace.can_activate && !workspace.active {
+            widget::button::text(label)
+                .on_press(Message::ActivateWorkspace(workspace.id))
+                .padding([2, 6])
+                .into()
         } else if workspace.active {
-            row = row.push(widget::button::suggested(label).padding([2, 6]));
+            widget::button::suggested(label).padding([2, 6]).into()
         } else {
-            row = row.push(widget::button::text(label).padding([2, 6]));
-        }
+            widget::button::text(label).padding([2, 6]).into()
+        };
+        items.push(button);
     }
-    row.into()
+
+    if vertical {
+        let mut column = widget::column(vec![]).spacing(4);
+        for item in items {
+            column = column.push(item);
+        }
+        column.into()
+    } else {
+        let mut row = widget::row(vec![]).spacing(4);
+        for item in items {
+            row = row.push(item);
+        }
+        row.into()
+    }
 }
 
 pub(crate) fn clock(time: &str) -> Element<'static, Message> {
