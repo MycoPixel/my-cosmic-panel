@@ -431,7 +431,7 @@ impl cosmic::Application for AppModel {
                         |_| cosmic::surface::action::LiveSettings::default(),
                         move |_| {
                             use cosmic::cctk::sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
-                            use cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
+                            use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
 
                             SctkLayerSurfaceSettings {
                                 id,
