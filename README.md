@@ -141,6 +141,14 @@ The normal `my-cosmic-panel` command and desktop-menu launcher start the
 independent desktop runtime. No applet needs to be added to the native COSMIC
 panel. The optional applet is a separate launcher; it is not the panel itself.
 
+The standalone runtime does not create a regular floating application window.
+It runs as a background desktop process and creates only the configured
+layer-shell panel and dock surfaces. Use the dock's launcher/control entry to
+open settings. The default installation also removes the old applet desktop
+entry left by earlier versions; if an old applet icon is still present in an
+already-running COSMIC session, remove that old widget from the panel editor
+and restart the session once.
+
 The standalone runtime creates the configured panel/dock surfaces at startup.
 Its settings window controls layout, appearance, monitor selection, application
 favorites, compositor diagnostics and login startup. Closing settings leaves
