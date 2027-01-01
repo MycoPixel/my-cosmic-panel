@@ -209,12 +209,20 @@ impl cosmic::Application for AppModel {
                 .map(|application| application.name.clone())
                 .unwrap_or_else(|| std::path::Path::new(favorite).file_stem()
                     .and_then(|value| value.to_str()).unwrap_or("Unknown application").to_string());
-            let mut row = widget::row(vec![])
+            let up_button = if index == 0 {
+                widget::button::text("↑").padding([2, 6])
+            } else {
+                widget::button::text("↑").on_press(Message::MoveFavoriteUp(favorite.clone())).padding([2, 6])
+            };
+            let down_button = if index + 1 == self.config.favorites.len() {
+                widget::button::text("↓").padding([2, 6])
+            } else {
+                widget::button::text("↓").on_press(Message::MoveFavoriteDown(favorite.clone())).padding([2, 6])
+            };
+            let row = widget::row(vec![])
                 .push(widget::text(format!("{}. {}", index + 1, name)).size(11))
-                .push(widget::button::text("↑").on_press(Message::MoveFavoriteUp(favorite.clone()))
-                    .padding([2, 6]).style(if index == 0 { cosmic::theme::Button::Text } else { cosmic::theme::Button::Standard }))
-                .push(widget::button::text("↓").on_press(Message::MoveFavoriteDown(favorite.clone()))
-                    .padding([2, 6]).style(if index + 1 == self.config.favorites.len() { cosmic::theme::Button::Text } else { cosmic::theme::Button::Standard }));
+                .push(up_button)
+                .push(down_button);
             if index == 0 {
                 row = row.push(widget::text("First").size(9));
             }
