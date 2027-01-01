@@ -4,10 +4,10 @@ A hybrid panel-and-dock project for the COSMIC desktop, written in Rust with
 [libcosmic](https://github.com/pop-os/libcosmic).
 
 **Status: early prototype (0.2.0).** The current executable is a COSMIC panel
-applet with a configuration popup, an illustrative layout preview and an
-initial independent floating dock window. It is not yet a complete replacement
-for `cosmic-panel`, and it does not yet anchor the dock to a screen edge or
-track application windows.
+applet with a configuration popup, an illustrative layout preview, an
+independent floating dock window and an experimental Wayland layer-shell dock
+anchored to the bottom edge of the active output. It is not yet a complete
+replacement for `cosmic-panel`, and it does not yet track application windows.
 
 ## Direction
 
@@ -80,7 +80,7 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 - [x] Persist settings using `cosmic-config`.
 - [x] Live local clock in the preview.
 - [x] Add an initial independent floating dock window and close lifecycle.
-- [ ] Anchor the dock to a screen edge using a dedicated layer-shell surface.
+- [x] Add an initial experimental layer-shell dock anchored to the active output's bottom edge.
 - [x] Discover installed applications, pin favorites and launch pinned apps.
 - [ ] Add running-app indicators and window tracking.
 - [ ] Implement panel layout, edge/position and auto-hide.
