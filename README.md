@@ -30,6 +30,10 @@ The intended experience has three modes:
 The configuration preview includes visual presets for **COSMIC**, **macOS**,
 **Windows**, and **GNOME**.
 
+## Architecture plan
+
+The long-term architecture, implementation stages, acceptance criteria and COSMIC runtime validation checklist are documented in [docs/PLAN-ARQUITECTURA.md](docs/PLAN-ARQUITECTURA.md). This plan covers the standalone panel/dock runtime, persistent lifecycle, session autostart, dedicated settings, native-panel coexistence and release validation.
+
 ## Current prototype
 
 - Native COSMIC applet entry point, configuration popup and `--version`/`--help`
