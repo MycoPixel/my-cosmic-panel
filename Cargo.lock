@@ -3248,8 +3248,8 @@ name = "my-cosmic-panel"
 version = "0.2.1"
 dependencies = [
  "chrono",
- "libc",
  "cosmic-config",
+ "libc",
  "libcosmic",
  "tokio",
 ]
