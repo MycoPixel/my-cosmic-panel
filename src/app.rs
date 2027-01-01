@@ -58,6 +58,7 @@ pub enum Message {
     ToggleClock(bool),
     ToggleWorkspaces(bool),
     ToggleCompactIcons(bool),
+    LaunchApplication(std::path::PathBuf),
     Tick,
 }
 
@@ -184,7 +185,7 @@ impl cosmic::Application for AppModel {
 
         content = content
             .push(widget::text(format!(
-                "Detected {} installed applications. Launching and running-app tracking are not connected yet.",
+                "Detected {} installed applications. Select an icon to launch it; running-app tracking is not connected yet.",
                 self.installed_applications.len()
             )).size(10))
             .spacing(10);
@@ -219,6 +220,19 @@ impl cosmic::Application for AppModel {
             Message::ToggleClock(value) => self.config.show_clock = value,
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
+            Message::LaunchApplication(desktop_file) => {
+                match std::process::Command::new("gio")
+                    .arg("launch")
+                    .arg(&desktop_file)
+                    .spawn()
+                {
+                    Ok(_) => self.config_status = Some("Application launch requested".to_string()),
+                    Err(error) => {
+                        eprintln!("My Cosmic Panel: could not launch {:?}: {error}", desktop_file);
+                        self.config_status = Some(format!("Could not launch application: {error}"));
+                    }
+                }
+            }
             Message::Tick => {
                 let now = current_local_time();
                 if self.clock_text != now {

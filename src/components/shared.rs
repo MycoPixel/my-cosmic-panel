@@ -27,15 +27,18 @@ pub(crate) fn applications(
         let icon = widget::icon::icon(application.icon.clone())
             .size(if compact_icons { 28 } else { 22 });
 
-        if compact_icons {
-            row = row.push(icon);
+        let content: Element<'static, Message> = if compact_icons {
+            icon.into()
         } else {
-            let item = widget::column(vec![])
+            widget::column(vec![])
                 .push(icon)
                 .push(widget::text(application.name.clone()).size(9))
-                .spacing(2);
-            row = row.push(item);
-        }
+                .spacing(2)
+                .into()
+        };
+        let button = widget::button::custom(content)
+            .on_press(Message::LaunchApplication(application.desktop_file.clone()));
+        row = row.push(button);
         count += 1;
     }
 

@@ -5,6 +5,7 @@ use cosmic::desktop::IconSourceExt;
 /// An installed application with its localized name and resolved icon.
 pub struct InstalledApplication {
     pub name: String,
+    pub desktop_file: std::path::PathBuf,
     pub icon: cosmic::widget::icon::Handle,
 }
 
@@ -16,6 +17,7 @@ pub fn discover_installed_applications() -> Vec<InstalledApplication> {
         cosmic::desktop::load_applications(&locales, false, None)
             .map(|entry| InstalledApplication {
                 name: entry.name,
+                desktop_file: entry.path,
                 icon: entry.icon.as_cosmic_icon(),
             })
             .filter(|application| !application.name.trim().is_empty())
