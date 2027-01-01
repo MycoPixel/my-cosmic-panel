@@ -397,6 +397,11 @@ impl cosmic::Application for AppModel {
             )).size(10))
             .push(widget::text_input("Search installed applications", &self.application_search)
                 .on_input(Message::SearchApplications))
+            .push(widget::text(format!(
+                "Showing {} of {} installed applications",
+                matching_count,
+                self.installed_applications.len()
+            )).size(10))
             .push(widget::scrollable(application_rows).height(Length::Fixed(180.0)))
             .push(widget::divider::horizontal::default())
             .push(panel_preview(&self.config, &self.clock_text, &self.installed_applications));
