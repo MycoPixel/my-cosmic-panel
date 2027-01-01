@@ -33,8 +33,7 @@ The long-term architecture, implementation stages, acceptance criteria and COSMI
 
 ## Current prototype
 
-- Native COSMIC applet entry point, configuration popup and `--version`/`--help`
-  command-line output.
+- Independent desktop runtime is the default executable entry point; the optional COSMIC applet is explicitly selected with `--applet` and only launches the desktop runtime.
 - A standalone desktop runtime with its own settings window; closing settings
   leaves the panel/dock running, while closing the runtime window ends the
   owned session.
@@ -76,10 +75,10 @@ The long-term architecture, implementation stages, acceptance criteria and COSMI
   workspace buttons and switching with `Ctrl+1` through `Ctrl+9`.
 - Live battery/power and network status read from `/sys/class/power_supply`
   and `/sys/class/net`, refreshed every five seconds.
-- Keyboard shortcuts while the applet or popup has focus: `Esc` closes the
-  popup, `F1` or `Ctrl+L` toggles it, `Ctrl+R` refreshes the application
-  catalog, and `Ctrl+1`–`Ctrl+9` activates a workspace. Touch presses reveal
-  auto-hidden surfaces.
+- Keyboard shortcuts while the desktop runtime or its settings window has
+  focus: `Esc` closes popups, `F1` or `Ctrl+L` opens settings, `Ctrl+R` refreshes
+  the application catalog, and `Ctrl+1`–`Ctrl+9` activates a workspace. Touch
+  presses reveal auto-hidden surfaces.
 - Packaging and lifecycle tooling: `Makefile` install/uninstall targets,
   desktop/AppStream/icon installation, a Fedora RPM spec, Debian package
   builder, a runtime smoke test script and a GitHub Actions package workflow
@@ -198,8 +197,16 @@ make uninstall DESTDIR="$PWD/pkg" PREFIX=/usr
 ```
 
 `make install` also refreshes the desktop database and icon cache when the
-required tools are available. The COSMIC applet is then discoverable from the
-COSMIC panel's applet list; search for **My Cosmic Panel**.
+required tools are available. Launch **My Cosmic Panel** from the desktop
+application menu; it starts the independent panel and dock directly.
+
+The optional COSMIC applet is not installed by default. Only install it when
+you specifically want a launcher button in the native panel:
+
+```bash
+sudo make install-applet
+sudo make uninstall-applet
+```
 
 ### Fedora RPM packaging
 
