@@ -66,6 +66,8 @@ pub enum Message {
     ToggleFavorite(String),
     MoveFavoriteUp(String),
     MoveFavoriteDown(String),
+    MoveFavoriteToTop(String),
+    MoveFavoriteToBottom(String),
     SearchApplications(String),
     RefreshApplications,
     RemoveUnavailableFavorites,
@@ -381,7 +383,9 @@ impl cosmic::Application for AppModel {
                         .on_press(Message::ToggleFavorite(favorite.clone())),
                 )
                 .push(up_button)
-                .push(down_button);
+                .push(down_button)
+                .push(widget::button::text("Top").on_press(Message::MoveFavoriteToTop(favorite.clone())).padding([2, 5]))
+                .push(widget::button::text("Bottom").on_press(Message::MoveFavoriteToBottom(favorite.clone())).padding([2, 5]));
             if index == 0 {
                 row = row.push(widget::text("First").size(9));
             }
@@ -450,6 +454,8 @@ impl cosmic::Application for AppModel {
                 | Message::ToggleFavorite(_)
                 | Message::MoveFavoriteUp(_)
                 | Message::MoveFavoriteDown(_)
+                | Message::MoveFavoriteToTop(_)
+                | Message::MoveFavoriteToBottom(_)
                 | Message::RemoveUnavailableFavorites
         );
 
@@ -501,6 +507,18 @@ impl cosmic::Application for AppModel {
                     if index + 1 < self.config.favorites.len() {
                         self.config.favorites.swap(index, index + 1);
                     }
+                }
+            }
+            Message::MoveFavoriteToTop(path) => {
+                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
+                    let favorite = self.config.favorites.remove(index);
+                    self.config.favorites.insert(0, favorite);
+                }
+            }
+            Message::MoveFavoriteToBottom(path) => {
+                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
+                    let favorite = self.config.favorites.remove(index);
+                    self.config.favorites.push(favorite);
                 }
             }
             Message::SearchApplications(query) => self.application_search = query,
