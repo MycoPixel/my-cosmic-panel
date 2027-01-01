@@ -38,11 +38,18 @@ The long-term architecture, implementation stages, acceptance criteria and COSMI
 
 - Native COSMIC applet entry point, configuration popup and `--version`/`--help`
   command-line output.
+- A standalone desktop runtime with its own settings window; closing settings
+  leaves the panel/dock running, while closing the runtime window ends the
+  owned session.
+- Process-safe duplicate-instance protection using an operating-system lock
+  that is released automatically when the standalone process exits.
+- Per-user XDG autostart controls in the settings UI and command line; startup
+  is never enabled silently during installation.
 - Hybrid, Dock-only and Panel-only mode selection.
 - COSMIC, macOS, Windows and GNOME appearance selection in the preview and
   surfaces.
-- Settings loaded from and saved to `cosmic-config` (config version 4 keeps
-  existing v3 values and fills in new fields with defaults).
+- Settings loaded from and saved to `cosmic-config` (config version 5 preserves
+  existing values and defaults the new dock-edge preference to bottom).
 - Configurable clock, workspace switcher, compact icons and running-app
   indicators.
 - Persistent application favorites, selectable from the installed-app catalog
@@ -52,11 +59,13 @@ The long-term architecture, implementation stages, acceptance criteria and COSMI
   launching another instance.
 - Wayland layer-shell panel with selectable **top, bottom, left or right**
   edge/position, optional space reservation and auto-hide.
-- Wayland layer-shell dock and an independent floating dock window fallback.
+- Wayland layer-shell dock and an independent floating dock window fallback;
+  the anchored dock can be placed on any screen edge, with a vertical layout on
+  the left and right edges.
 - Auto-hide for the dock and panel: when hidden, a four-pixel trigger strip
   stays on the configured edge so pointer entry or touch reveals the surface
-  again. Changes to panel edge, auto-hide and monitor selection are applied to
-  open anchored surfaces automatically.
+  again. Changes to dock/panel edge, auto-hide and monitor selection are applied
+  to open anchored surfaces automatically.
 - Multi-monitor output selection for both panel and dock: active output, all
   outputs (one layer surface per reported output), or a specific output from
   the live Wayland output list. Output hotplug events update the list and
@@ -82,6 +91,9 @@ The long-term architecture, implementation stages, acceptance criteria and COSMI
 ### Known limitations and validation status
 
 - The anchored panel/dock require a compositor with `wlr-layer-shell` support.
+  Their placement is independent of COSMIC's native panel configuration, so
+  running both on the same edge and display can cause overlap; this project does
+  not edit or disable the native panel.
   Window and workspace controls require the corresponding COSMIC/ext Wayland
   protocols; the popup reports when a capability is unavailable.
 - The local development environment used for this revision has no COSMIC or
@@ -127,10 +139,46 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 [libcosmic book](https://pop-os.github.io/libcosmic-book/) and the
 [official applet template](https://github.com/pop-os/cosmic-applet-template).
 
+## Standalone desktop mode and autostart
+
+The applet and standalone application have separate desktop entries. The
+standalone launcher is visible in the desktop application menu and starts the
+configured panel/dock surfaces with `--standalone`; it does not disable or
+replace the native COSMIC panel.
+
+The standalone runtime has its own settings window for layout, appearance,
+monitor selection, application favorites, compositor diagnostics and login
+startup. Closing that settings window leaves the panel and dock running.
+Closing the standalone runtime's main window ends the process and releases
+the surfaces it owns.
+
+Only one standalone instance can own the panel/dock surfaces at a time. A
+second launch reports that the runtime is already active and exits without
+creating duplicate surfaces. The applet remains a separate optional entry.
+
+Automatic startup is opt-in and belongs to the current user. It can be changed
+with the **Start My Cosmic Panel when I log in** switch in the settings window,
+or from the command line:
+
+```bash
+my-cosmic-panel --enable-autostart
+my-cosmic-panel --autostart-status
+my-cosmic-panel --disable-autostart
+```
+
+These commands create or remove
+`$XDG_CONFIG_HOME/autostart/my-cosmic-panel.desktop` (or
+`~/.config/autostart/my-cosmic-panel.desktop` when `XDG_CONFIG_HOME` is not
+set). They do not require root and do not alter the applet entry or system
+configuration. Launch standalone mode manually with
+`my-cosmic-panel --standalone`. The advisory lock is released automatically
+when the process exits; it does not rely on removing a stale PID file. The
+native COSMIC panel is left untouched.
+
 ## Install and uninstall
 
-The Makefile installs the binary, applet desktop entry, AppStream metadata and
-scalable icon under `/usr` by default. Use `DESTDIR` for staged packaging tests
+The Makefile installs the binary, applet and standalone desktop entries,
+AppStream metadata and scalable icon under `/usr` by default. Use `DESTDIR` for staged packaging tests
 or `PREFIX` for a custom prefix:
 
 ```bash
@@ -217,8 +265,10 @@ session is present.
 After the smoke test, verify manually in a COSMIC session:
 
 1. Add **My Cosmic Panel** from the panel's applet picker.
-2. Open the popup and change style, mode, panel edge, dock/panel monitor,
-   auto-hide and running-indicator settings; open the anchored panel and dock.
+2. Open the popup/settings window and change style, mode, panel and dock edge,
+   dock/panel monitor, auto-hide and running-indicator settings; open the
+   anchored panel and dock. Confirm the dock uses a row on top/bottom and a
+   column on left/right.
 3. Move the pointer out of each auto-hidden surface, then enter the four-pixel
    edge strip and confirm it reveals again; repeat with a touch press if
    supported.

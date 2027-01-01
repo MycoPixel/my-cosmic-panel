@@ -30,7 +30,7 @@ fn build_contents(
     }
     if show_applications {
         if !parts.is_empty() {
-            parts.push(separator(style));
+            parts.push(separator(style, vertical));
         }
         parts.push(applications(
             data.installed_applications,
@@ -39,22 +39,23 @@ fn build_contents(
             &config.favorites,
             data.windows,
             config.show_running_indicators,
+            vertical,
         ));
     }
     if config.show_workspaces {
         if !parts.is_empty() {
-            parts.push(separator(style));
+            parts.push(separator(style, vertical));
         }
-        parts.push(workspaces(style, data.workspaces));
+        parts.push(workspaces(style, data.workspaces, vertical));
     }
     if config.show_clock {
         if !parts.is_empty() {
-            parts.push(separator(style));
+            parts.push(separator(style, vertical));
         }
         parts.push(clock(data.clock_text));
     }
     if !parts.is_empty() {
-        parts.push(separator(style));
+        parts.push(separator(style, vertical));
     }
     parts.push(status_area(style, data.system_status));
 

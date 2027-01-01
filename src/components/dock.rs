@@ -8,52 +8,77 @@ use cosmic::{widget, Element};
 
 fn label(style: &str) -> &'static str {
     match style {
-        "macos" => "DOCK · CENTERED",
-        "windows" => "TASKBAR · COMPACT",
-        "gnome" => "DASH · FLOATING",
-        _ => "DOCK · COSMIC",
+        "macos" => "DOCK",
+        "windows" => "TASKBAR",
+        "gnome" => "DASH",
+        _ => "DOCK",
     }
 }
 
 pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Message> {
     let config = data.config;
-    let mut contents = widget::row(vec![])
-        .push(launcher(style))
-        .push(separator(style))
-        .push(applications(
+    let vertical = matches!(config.dock_edge.as_str(), "left" | "right");
+    let mut parts: Vec<Element<'static, Message>> = vec![
+        launcher(style),
+        separator(style, vertical),
+        applications(
             data.installed_applications,
             config.compact_icons,
             style,
             &config.favorites,
             data.windows,
             config.show_running_indicators,
-        ));
+            vertical,
+        ),
+    ];
 
     if config.show_workspaces {
-        contents = contents
-            .push(separator(style))
-            .push(workspaces(style, data.workspaces));
+        parts.push(separator(style, vertical));
+        parts.push(workspaces(
+            style,
+            data.workspaces,
+            vertical,
+        ));
     }
 
     if config.show_clock {
-        contents = contents
-            .push(separator(style))
-            .push(clock(data.clock_text));
+        parts.push(separator(style, vertical));
+        parts.push(clock(data.clock_text));
     }
 
-    contents = contents
-        .push(separator(style))
-        .push(status_area(style, data.system_status));
+    parts.push(separator(style, vertical));
+    parts.push(status_area(style, data.system_status));
 
-    let surface = widget::container(contents.spacing(bar_spacing(style)))
-        .padding(surface_padding(style));
+    let spacing = bar_spacing(style);
+    let contents: Element<'static, Message> =
+        if vertical {
+            let mut column = widget::column(vec![]).spacing(spacing);
+            for part in parts {
+                column = column.push(part);
+            }
+            column.into()
+        } else {
+            let mut row = widget::row(vec![]).spacing(spacing);
+            for part in parts {
+                row = row.push(part);
+            }
+            row.into()
+        };
 
-    surface.into()
+    widget::container(contents)
+        .padding(surface_padding(style))
+        .into()
 }
 
 pub(crate) fn preview(data: &ViewData<'_>, style: &str) -> Element<'static, Message> {
+    let edge = match data.config.dock_edge.as_str() {
+        "top" => "TOP",
+        "left" => "LEFT · VERTICAL",
+        "right" => "RIGHT · VERTICAL",
+        _ => "BOTTOM",
+    };
     widget::column(vec![])
-        .push(widget::text(label(style)).size(10))
+        .push(widget::text(format!("{} · {edge}", label(style))).size(10))
         .push(surface(data, style))
         .into()
 }

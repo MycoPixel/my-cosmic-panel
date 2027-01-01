@@ -182,6 +182,8 @@ pub struct AppModel {
     installed_applications: Vec<crate::apps::InstalledApplication>,
     application_search: String,
     dock_window: Option<Id>,
+    settings_window: Option<Id>,
+    autostart_enabled: bool,
     layer_docks: Vec<ManagedSurface>,
     panels: Vec<ManagedSurface>,
     monitors: Vec<MonitorEntry>,
@@ -197,16 +199,23 @@ pub struct AppModel {
     system_status: SystemStatus,
     tick_count: u64,
     standalone: bool,
+    exiting: bool,
 }
 
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    OpenSettings,
+    SettingsOpened(Id),
+    CloseSettings,
+    ExitStandalone,
+    ToggleAutostart(bool),
     PopupClosed(Id),
     DismissPopup,
     SelectStyle(Style),
     SelectMode(Mode),
     SelectPanelEdge(Edge),
+    SelectDockEdge(Edge),
     SelectDockMonitor(MonitorScope),
     SelectPanelMonitor(MonitorScope),
     ToggleClock(bool),
@@ -255,7 +264,8 @@ fn map_window_event(
 ) -> Option<Message> {
     if let cosmic::iced::Event::Window(window_event) = event {
         match window_event {
-            window::Event::CloseRequested => Some(Message::DockCloseRequested(id)),
+            // Close requests are handled once by Application::on_close_requested.
+            window::Event::CloseRequested => None,
             window::Event::Closed => Some(Message::DockClosed(id)),
             window::Event::Opened { size, .. } | window::Event::Resized(size) => {
                 Some(Message::SurfaceResized(id, size))
@@ -385,7 +395,23 @@ fn dock_window_size(
         width += 180.0;
     }
 
-    cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
+    if matches!(config.dock_edge.as_str(), "left" | "right") {
+        let application_height =
+            application_count as f32 * if config.compact_icons { 48.0 } else { 66.0 };
+        let mut height = 120.0 + application_height + separators * 14.0;
+        if config.show_workspaces {
+            height += 132.0;
+        }
+        if config.show_clock {
+            height += 64.0;
+        }
+        if application_count == 0 {
+            height += 180.0;
+        }
+        cosmic::iced::Size::new(168.0, height.clamp(320.0, 1400.0))
+    } else {
+        cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
+    }
 }
 
 fn panel_margin(
@@ -412,13 +438,31 @@ fn panel_margin(
     }
 }
 
-fn dock_margin(hidden: bool, size: Option<cosmic::iced::Size>) -> (i32, i32, i32, i32) {
+fn dock_margin(
+    edge: &str,
+    hidden: bool,
+    size: Option<cosmic::iced::Size>,
+) -> (i32, i32, i32, i32) {
     if !hidden {
-        return (0, 0, 16, 0);
+        return match edge {
+            "top" => (16, 0, 0, 0),
+            "left" => (0, 0, 0, 16),
+            "right" => (0, 16, 0, 0),
+            _ => (0, 0, 16, 0),
+        };
     }
-    let extent = size.map(|size| size.height).unwrap_or(80.0);
+
+    let extent = match edge {
+        "left" | "right" => size.map(|size| size.width).unwrap_or(120.0),
+        _ => size.map(|size| size.height).unwrap_or(80.0),
+    };
     let offset = -((extent.round() as i32) - 4).max(1);
-    (0, 0, offset, 0)
+    match edge {
+        "top" => (offset, 0, 0, 0),
+        "left" => (0, 0, 0, offset),
+        "right" => (0, offset, 0, 0),
+        _ => (0, 0, offset, 0),
+    }
 }
 
 fn current_local_time() -> String {
@@ -591,6 +635,7 @@ impl AppModel {
             self.config_status = Some(note);
         }
 
+        let edge = self.config.dock_edge.clone();
         let mut tasks = Vec::new();
         for output in outputs {
             let id = Id::unique();
@@ -599,6 +644,7 @@ impl AppModel {
                 hidden: false,
                 size: None,
             });
+            let edge = edge.clone();
             let action = cosmic::surface::action::app_layer_shell(
                 |_| cosmic::surface::action::LiveSettings::default(),
                 move |_| {
@@ -609,20 +655,36 @@ impl AppModel {
                         IcedMargin, IcedOutput, SctkLayerSurfaceSettings,
                     };
 
+                    let (anchor, margin) = match edge.as_str() {
+                        "top" => (
+                            Anchor::TOP,
+                            IcedMargin { top: 16, ..Default::default() },
+                        ),
+                        "left" => (
+                            Anchor::LEFT,
+                            IcedMargin { left: 16, ..Default::default() },
+                        ),
+                        "right" => (
+                            Anchor::RIGHT,
+                            IcedMargin { right: 16, ..Default::default() },
+                        ),
+                        _ => (
+                            Anchor::BOTTOM,
+                            IcedMargin { bottom: 16, ..Default::default() },
+                        ),
+                    };
+
                     SctkLayerSurfaceSettings {
                         id,
                         layer: Layer::Top,
                         keyboard_interactivity: KeyboardInteractivity::OnDemand,
-                        anchor: Anchor::BOTTOM,
+                        anchor,
                         output: output
                             .as_ref()
                             .map(|output| IcedOutput::Output(output.clone()))
                             .unwrap_or(IcedOutput::Active),
                         namespace: "my-cosmic-panel-dock".to_string(),
-                        margin: IcedMargin {
-                            bottom: 16,
-                            ..Default::default()
-                        },
+                        margin,
                         size: None,
                         exclusive_zone: 0,
                         ..Default::default()
@@ -711,6 +773,23 @@ impl AppModel {
         Task::batch(tasks)
     }
 
+    fn recreate_floating_dock(&mut self) -> Task<cosmic::Action<Message>> {
+        let Some(existing_id) = self.dock_window else {
+            return Task::none();
+        };
+
+        let close_task = window::close(existing_id);
+        let (id, open_task) = window::open(window::Settings {
+            size: dock_window_size(&self.config, &self.installed_applications),
+            resizable: false,
+            decorations: false,
+            ..Default::default()
+        });
+        self.dock_window = Some(id);
+
+        close_task.chain(open_task.map(|id| cosmic::Action::App(Message::DockOpened(id))))
+    }
+
     fn close_panels(&mut self) -> Task<cosmic::Action<Message>> {
         let tasks = std::mem::take(&mut self.panels)
             .into_iter()
@@ -731,7 +810,8 @@ impl AppModel {
         {
             if self.config.auto_hide && surface.hidden {
                 surface.hidden = false;
-                let (top, right, bottom, left) = dock_margin(false, surface.size);
+                let (top, right, bottom, left) =
+                    dock_margin(&self.config.dock_edge, false, surface.size);
                 return Some(
                     cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                         id, top, right, bottom, left,
@@ -791,6 +871,11 @@ impl cosmic::Application for AppModel {
                 }
             };
 
+        let (autostart_enabled, autostart_note) = match crate::autostart::is_enabled() {
+            Ok(enabled) => (enabled, None),
+            Err(error) => (false, Some(format!("Autostart status unavailable: {error}"))),
+        };
+
         let installed_applications = crate::apps::discover_installed_applications();
         eprintln!(
             "My Cosmic Panel: discovered {} installed applications",
@@ -801,11 +886,12 @@ impl cosmic::Application for AppModel {
             core,
             config,
             config_handler,
-            config_status: None,
+            config_status: autostart_note,
             clock_text: current_local_time(),
             installed_applications,
             system_status: SystemStatus::read(),
             standalone,
+            autostart_enabled,
             ..Default::default()
         };
 
@@ -827,7 +913,21 @@ impl cosmic::Application for AppModel {
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
-        Some(Message::PopupClosed(id))
+        if self.standalone && self.exiting {
+            return None;
+        }
+        if self.standalone && self.core.main_window_id() == Some(id) {
+            // Route the main-window close through coordinated cleanup. If a
+            // settings or floating-dock window is still open, simply closing
+            // the main window would otherwise keep the owning process alive.
+            Some(Message::ExitStandalone)
+        } else if self.settings_window == Some(id) || self.dock_window == Some(id) {
+            // Let update close each secondary window exactly once. Its Closed
+            // event clears the matching ID from the model.
+            Some(Message::DockCloseRequested(id))
+        } else {
+            Some(Message::PopupClosed(id))
+        }
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
@@ -852,6 +952,10 @@ impl cosmic::Application for AppModel {
                 .push(widget::text("MY COSMIC PANEL").size(20))
                 .push(widget::text(status).size(12))
                 .push(widget::text("Your configured panel and dock surfaces are managed by this process.").size(11))
+                .push(
+                    widget::button::suggested("Open settings")
+                        .on_press(Message::OpenSettings),
+                )
                 .push(widget::divider::horizontal::default())
                 .push(panel_preview(&self.view_data()))
                 .spacing(12)
@@ -873,6 +977,7 @@ impl cosmic::Application for AppModel {
         let style = Style::from_id(&self.config.style);
         let mode = Mode::from_id(&self.config.mode);
         let edge = Edge::from_id(&self.config.panel_edge);
+        let dock_edge = Edge::from_id(&self.config.dock_edge);
         let dock_monitor = MonitorScope::from_id(&self.config.dock_monitor);
         let panel_monitor = MonitorScope::from_id(&self.config.panel_monitor);
         let monitor_choices = || {
@@ -910,6 +1015,16 @@ impl cosmic::Application for AppModel {
                     .on_press(Message::SelectPanelEdge(value))
             } else {
                 widget::button::text(value.label()).on_press(Message::SelectPanelEdge(value))
+            });
+        }
+
+        let mut dock_edges = widget::row(vec![]).spacing(4);
+        for value in Edge::ALL {
+            dock_edges = dock_edges.push(if dock_edge == value {
+                widget::button::suggested(format!("✓ {}", value.label()))
+                    .on_press(Message::SelectDockEdge(value))
+            } else {
+                widget::button::text(value.label()).on_press(Message::SelectDockEdge(value))
             });
         }
 
@@ -995,6 +1110,11 @@ impl cosmic::Application for AppModel {
 
         let mut content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
+            .push_maybe(
+                self.standalone.then_some(
+                    widget::button::text("Close settings").on_press(Message::CloseSettings),
+                ),
+            )
             .push(
                 widget::text(format!("{} layout · {} appearance", mode.label(), style.label()))
                     .size(11),
@@ -1019,11 +1139,20 @@ impl cosmic::Application for AppModel {
             .push(widget::text("PANEL EDGE / POSITION").size(12))
             .push(edges)
             .push(widget::text(format!("Selected edge: {}", edge.label())).size(11))
+            .push(widget::text("DOCK POSITION").size(12))
+            .push(dock_edges)
             .push(widget::text("DOCK MONITOR").size(12))
             .push(dock_monitors)
             .push(widget::text("PANEL MONITOR").size(12))
             .push(panel_monitors)
             .push(widget::divider::horizontal::default())
+            .push(widget::text("STARTUP").size(12))
+            .push(widget::settings::item(
+                "Start My Cosmic Panel when I log in",
+                widget::toggler(self.autostart_enabled).on_toggle(Message::ToggleAutostart),
+            ))
+            .push(widget::divider::horizontal::default())
+            .push(widget::text("PANEL AND DOCK").size(12))
             .push(widget::settings::item(
                 "Clock",
                 widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock),
@@ -1318,14 +1447,19 @@ impl cosmic::Application for AppModel {
                 .size(10),
             )
             .spacing(10);
-        let content = widget::scrollable(content).height(Length::Fixed(560.0));
-        self.core.applet.popup_container(content).into()
+        let content = widget::scrollable(content).height(Length::Fixed(720.0));
+        if self.standalone {
+            content.into()
+        } else {
+            self.core.applet.popup_container(content).into()
+        }
     }
 
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         let should_save = matches!(
             &message,
-            Message::SelectStyle(_)
+            Message::SelectDockEdge(_)
+                | Message::SelectStyle(_)
                 | Message::SelectMode(_)
                 | Message::SelectPanelEdge(_)
                 | Message::SelectDockMonitor(_)
@@ -1344,9 +1478,104 @@ impl cosmic::Application for AppModel {
                 | Message::RemoveUnavailableFavorites
         );
 
+        let resize_floating_dock = matches!(
+            &message,
+            Message::SelectDockEdge(_)
+                | Message::SelectStyle(_)
+                | Message::ToggleClock(_)
+                | Message::ToggleWorkspaces(_)
+                | Message::ToggleCompactIcons(_)
+                | Message::ToggleRunningIndicators(_)
+                | Message::ToggleFavorite(_)
+                | Message::MoveFavoriteUp(_)
+                | Message::MoveFavoriteDown(_)
+                | Message::MoveFavoriteToTop(_)
+                | Message::MoveFavoriteToBottom(_)
+                | Message::RemoveUnavailableFavorites
+        );
+
         let mut follow_up_task = Task::none();
 
         match message {
+            Message::OpenSettings => {
+                if self.settings_window.is_none() {
+                    let (id, open_task) = window::open(window::Settings {
+                        size: cosmic::iced::Size::new(840.0, 760.0),
+                        resizable: true,
+                        ..Default::default()
+                    });
+                    self.settings_window = Some(id);
+                    return open_task.map(|id| cosmic::Action::App(Message::SettingsOpened(id)));
+                }
+            }
+            Message::SettingsOpened(id) => {
+                self.settings_window = Some(id);
+            }
+            Message::CloseSettings => {
+                if let Some(id) = self.settings_window {
+                    return window::close(id);
+                }
+            }
+            Message::ExitStandalone => {
+                if !self.standalone || self.exiting {
+                    return Task::none();
+                }
+                self.exiting = true;
+
+                let mut surface_tasks = Vec::new();
+                if let Some(popup) = self.popup.take() {
+                    surface_tasks.push(
+                        cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(popup),
+                    );
+                }
+                for surface in std::mem::take(&mut self.layer_docks) {
+                    surface_tasks.push(Task::done(cosmic::Action::Surface(
+                        cosmic::surface::action::destroy_layer_shell(surface.id),
+                    )));
+                }
+                for surface in std::mem::take(&mut self.panels) {
+                    surface_tasks.push(Task::done(cosmic::Action::Surface(
+                        cosmic::surface::action::destroy_layer_shell(surface.id),
+                    )));
+                }
+
+                let mut window_tasks = Vec::new();
+                if let Some(id) = self.settings_window.take() {
+                    window_tasks.push(window::close(id));
+                }
+                if let Some(id) = self.dock_window.take() {
+                    window_tasks.push(window::close(id));
+                }
+                let main_task = self
+                    .core
+                    .main_window_id()
+                    .map(window::close)
+                    .unwrap_or_else(Task::none);
+
+                return Task::batch(surface_tasks)
+                    .chain(Task::batch(window_tasks))
+                    .chain(main_task);
+            }
+            Message::ToggleAutostart(enabled) => {
+                let result = if enabled {
+                    crate::autostart::enable().map(|_| ())
+                } else {
+                    crate::autostart::disable()
+                };
+                match result {
+                    Ok(()) => {
+                        self.autostart_enabled = enabled;
+                        self.config_status = Some(if enabled {
+                            "Autostart enabled for this user".to_string()
+                        } else {
+                            "Autostart disabled for this user".to_string()
+                        });
+                    }
+                    Err(error) => {
+                        self.config_status = Some(format!("Could not update autostart: {error}"));
+                    }
+                }
+            }
             Message::TogglePopup => {
                 return if let Some(id) = self.popup.take() {
                     cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(id)
@@ -1411,6 +1640,15 @@ impl cosmic::Application for AppModel {
                     ));
                 }
             }
+            Message::SelectDockEdge(value) => {
+                self.config.dock_edge = value.id().into();
+                follow_up_task = self.recreate_anchored(true, false);
+                self.config_status = Some(if self.layer_docks.is_empty() {
+                    "Dock position saved; open the anchored dock to use it".to_string()
+                } else {
+                    format!("Dock moved to the {} edge", value.label().to_lowercase())
+                });
+            }
             Message::SelectPanelEdge(value) => {
                 self.config.panel_edge = value.id().into();
                 follow_up_task = self.recreate_anchored(false, true);
@@ -1451,7 +1689,8 @@ impl cosmic::Application for AppModel {
                 let mut tasks = Vec::new();
                 for surface in &mut self.layer_docks {
                     surface.hidden = false;
-                    let (top, right, bottom, left) = dock_margin(false, surface.size);
+                    let (top, right, bottom, left) =
+                        dock_margin(&self.config.dock_edge, false, surface.size);
                     tasks.push(
                         cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                             surface.id, top, right, bottom, left,
@@ -1571,13 +1810,16 @@ impl cosmic::Application for AppModel {
             }
             Message::DockOpened(_id) => {}
             Message::DockCloseRequested(id) => {
-                if self.dock_window == Some(id) {
+                if self.dock_window == Some(id) || self.settings_window == Some(id) {
                     return window::close(id);
                 }
             }
             Message::DockClosed(id) => {
                 if self.dock_window == Some(id) {
                     self.dock_window = None;
+                }
+                if self.settings_window == Some(id) {
+                    self.settings_window = None;
                 }
                 self.layer_docks.retain(|surface| surface.id != id);
                 self.panels.retain(|surface| surface.id != id);
@@ -1610,7 +1852,8 @@ impl cosmic::Application for AppModel {
                 {
                     if self.config.auto_hide && !surface.hidden {
                         surface.hidden = true;
-                        let (top, right, bottom, left) = dock_margin(true, surface.size);
+                        let (top, right, bottom, left) =
+                            dock_margin(&self.config.dock_edge, true, surface.size);
                         return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                             id, top, right, bottom, left,
                         )
@@ -1788,6 +2031,9 @@ impl cosmic::Application for AppModel {
         if should_save {
             self.persist_config();
         }
+        if resize_floating_dock {
+            follow_up_task = follow_up_task.chain(self.recreate_floating_dock());
+        }
 
         follow_up_task
     }
@@ -1823,8 +2069,14 @@ mod tests {
     #[test]
     fn hidden_dock_and_panel_leave_a_trigger_strip() {
         let dock_size = Some(cosmic::iced::Size::new(400.0, 80.0));
-        assert_eq!(dock_margin(false, dock_size), (0, 0, 16, 0));
-        assert_eq!(dock_margin(true, dock_size), (0, 0, -76, 0));
+        assert_eq!(dock_margin("bottom", false, dock_size), (0, 0, 16, 0));
+        assert_eq!(dock_margin("bottom", true, dock_size), (0, 0, -76, 0));
+        assert_eq!(dock_margin("top", true, dock_size), (-76, 0, 0, 0));
+        assert_eq!(dock_margin("left", true, dock_size), (0, 0, 0, -396));
+        assert_eq!(dock_margin("right", true, dock_size), (0, -396, 0, 0));
+        assert_eq!(dock_margin("top", false, dock_size), (16, 0, 0, 0));
+        assert_eq!(dock_margin("left", false, dock_size), (0, 0, 0, 16));
+        assert_eq!(dock_margin("right", false, dock_size), (0, 16, 0, 0));
         let panel_size = Some(cosmic::iced::Size::new(500.0, 52.0));
         let (top, right, bottom, left) = panel_margin("bottom", true, panel_size);
         assert_eq!(bottom, -48);

@@ -23,6 +23,7 @@ pub(crate) fn applications(
     favorites: &[String],
     windows: &[WindowInfo],
     show_running_indicators: bool,
+    vertical: bool,
 ) -> Element<'static, Message> {
     // Follow the order chosen by the user in the favorites list, and do not
     // silently hide pinned applications when the dock contains more than six.
@@ -49,7 +50,7 @@ pub(crate) fn applications(
         (_, false) => 22,
     };
 
-    let mut row = widget::row(vec![]).spacing(spacing);
+    let mut items: Vec<Element<'static, Message>> = Vec::new();
     let mut count = 0;
 
     for application in visible {
@@ -81,7 +82,7 @@ pub(crate) fn applications(
 
         let button = widget::button::custom(button_content)
             .on_press(Message::LaunchApplication(application.desktop_file.clone()));
-        row = row.push(button);
+        items.push(button.into());
         count += 1;
     }
 
@@ -93,17 +94,31 @@ pub(crate) fn applications(
         })
         .size(11)
         .into()
+    } else if vertical {
+        let mut column = widget::column(vec![]).spacing(spacing);
+        for item in items {
+            column = column.push(item);
+        }
+        column.into()
     } else {
+        let mut row = widget::row(vec![]).spacing(spacing);
+        for item in items {
+            row = row.push(item);
+        }
         row.into()
     }
 }
 
-pub(crate) fn workspaces(style: &str, workspaces: &[WorkspaceInfo]) -> Element<'static, Message> {
+pub(crate) fn workspaces(
+    style: &str,
+    workspaces: &[WorkspaceInfo],
+    vertical: bool,
+) -> Element<'static, Message> {
     if workspaces.is_empty() {
         return widget::text("Workspaces unavailable").size(11).into();
     }
 
-    let mut row = widget::row(vec![]).spacing(4);
+    let mut items: Vec<Element<'static, Message>> = Vec::new();
     for (index, workspace) in workspaces.iter().enumerate() {
         let name = if workspace.name.trim().is_empty() {
             format!("{}", index + 1)
@@ -129,19 +144,32 @@ pub(crate) fn workspaces(style: &str, workspaces: &[WorkspaceInfo]) -> Element<'
             }
         };
 
-        if workspace.can_activate && !workspace.active {
-            row = row.push(
-                widget::button::text(label)
-                    .on_press(Message::ActivateWorkspace(workspace.id))
-                    .padding([2, 6]),
-            );
+        let button: Element<'static, Message> = if workspace.can_activate && !workspace.active {
+            widget::button::text(label)
+                .on_press(Message::ActivateWorkspace(workspace.id))
+                .padding([2, 6])
+                .into()
         } else if workspace.active {
-            row = row.push(widget::button::suggested(label).padding([2, 6]));
+            widget::button::suggested(label).padding([2, 6]).into()
         } else {
-            row = row.push(widget::button::text(label).padding([2, 6]));
-        }
+            widget::button::text(label).padding([2, 6]).into()
+        };
+        items.push(button);
     }
-    row.into()
+
+    if vertical {
+        let mut column = widget::column(vec![]).spacing(4);
+        for item in items {
+            column = column.push(item);
+        }
+        column.into()
+    } else {
+        let mut row = widget::row(vec![]).spacing(4);
+        for item in items {
+            row = row.push(item);
+        }
+        row.into()
+    }
 }
 
 pub(crate) fn clock(time: &str) -> Element<'static, Message> {
@@ -160,12 +188,16 @@ pub(crate) fn status_area(style: &str, status: &SystemStatus) -> Element<'static
     widget::text(label).size(11).into()
 }
 
-pub(crate) fn separator(style: &str) -> Element<'static, Message> {
-    let symbol = match style {
-        "macos" => "•",
-        "gnome" => "·",
-        "windows" => "│",
-        _ => "│",
+pub(crate) fn separator(style: &str, vertical: bool) -> Element<'static, Message> {
+    let symbol = if vertical {
+        "─"
+    } else {
+        match style {
+            "macos" => "•",
+            "gnome" => "·",
+            "windows" => "│",
+            _ => "│",
+        }
     };
     widget::text(symbol).size(12).into()
 }

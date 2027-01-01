@@ -47,6 +47,7 @@ cargo build --release --locked
 %install
 install -Dm0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
 install -Dm0644 resources/%{app_id}.desktop %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+install -Dm0644 resources/my-cosmic-panel.desktop %{buildroot}%{_datadir}/applications/my-cosmic-panel.desktop
 install -Dm0644 resources/%{app_id}.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
 install -Dm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
@@ -54,6 +55,7 @@ install -Dm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalabl
 unset RUSTFLAGS
 cargo test --release --locked
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/my-cosmic-panel.desktop
 appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %files
@@ -61,6 +63,7 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metain
 %doc README.md CONTRIBUTING.md
 %{_bindir}/%{name}
 %{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/applications/my-cosmic-panel.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
