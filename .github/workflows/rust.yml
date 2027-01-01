@@ -16,13 +16,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libfontconfig1-dev libfreetype-dev desktop-file-utils appstream
+      - name: Format
+        run: cargo fmt --all -- --check
       - name: Check
-        run: cargo check
+        run: cargo check --locked
       - name: Test
-        run: cargo test
+        run: cargo test --locked
       - name: Validate desktop metadata
         run: |
           desktop-file-validate resources/com.mycopixel.MyCosmicPanel.desktop
+          desktop-file-validate resources/my-cosmic-panel.desktop
           appstreamcli validate --no-net resources/com.mycopixel.MyCosmicPanel.metainfo.xml
       - name: Validate scripts
         run: bash -n scripts/runtime-test.sh
