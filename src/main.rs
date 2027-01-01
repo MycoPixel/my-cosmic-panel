@@ -6,22 +6,24 @@ mod system;
 mod wayland;
 
 fn main() -> cosmic::iced::Result {
-    if let Some(arg) = std::env::args().nth(1) {
-        match arg.as_str() {
-            "--version" | "-V" => {
-                println!("my-cosmic-panel {}", env!("CARGO_PKG_VERSION"));
-                return Ok(());
-            }
-            "--help" | "-h" => {
-                println!(
-                    "my-cosmic-panel {}\n\nHybrid panel and dock applet for COSMIC Desktop.\n\nUSAGE:\n    my-cosmic-panel [--version] [--help]\n\nWhen started without arguments, the applet registers with the COSMIC panel.",
-                    env!("CARGO_PKG_VERSION")
-                );
-                return Ok(());
-            }
-            _ => {}
-        }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+        println!("my-cosmic-panel {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
     }
 
-    cosmic::applet::run::<app::AppModel>(())
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!(
+            "my-cosmic-panel {}\n\nHybrid panel and dock for COSMIC Desktop.\n\nUSAGE:\n    my-cosmic-panel [--standalone]\n\nOPTIONS:\n    --standalone    Run as a desktop application and restore configured panel/dock surfaces.\n    --version       Show version.\n    --help          Show this help.\n\nWithout --standalone, run as a COSMIC panel applet.",
+            env!("CARGO_PKG_VERSION")
+        );
+        return Ok(());
+    }
+
+    if args.iter().any(|arg| arg == "--standalone") {
+        return cosmic::app::run::<app::AppModel>(cosmic::app::Settings::default(), true);
+    }
+
+    cosmic::applet::run::<app::AppModel>(false)
 }
