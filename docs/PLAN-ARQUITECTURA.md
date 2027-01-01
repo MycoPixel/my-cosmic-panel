@@ -25,6 +25,7 @@ El programa independiente debe poder iniciarse con la sesión del usuario, recup
 2. **Mantener un proceso propietario claro.** Una instancia independiente administra las superficies y evita duplicarlas si se vuelve a lanzar.
 3. **Restaurar configuración al iniciar.** El modo, estilo, bordes, monitores, auto-hide y preferencias deben recuperarse desde la configuración persistente.
 4. **Conservar el applet como integración opcional.** El applet puede abrir ajustes o actuar como acceso al administrador, pero no debe ser requisito para que el panel/dock independientes funcionen.
+5. **No mostrar una ventana contenedora en el modo independiente.** El runtime debe arrancar como daemon sin ventana principal; únicamente las superficies de panel/dock y la ventana de ajustes solicitada por el usuario son visibles.
 5. **Degradación explícita.** Si el compositor no ofrece un protocolo o capacidad, informar qué función no está disponible; no simular que funcionó.
 6. **Compatibilidad antes que sustitución.** No desactivar ni ocultar automáticamente el panel nativo COSMIC. La sustitución se documentará y se probará como una elección del usuario.
 7. **Validación real.** Los protocolos, el anclaje, el auto-hide y el comportamiento multi-monitor requieren pruebas en COSMIC/Wayland real.
@@ -48,7 +49,7 @@ Trabajo:
 - Se crean solo las superficies correspondientes al modo configurado.
 - La inicialización y los errores de creación de superficies quedan registrados de forma comprensible.
 
-**Estado:** la rama de corrección `fix/standalone-runtime-default` hace que el runtime independiente sea la entrada predeterminada, reserva `--applet` para el lanzador opcional, instala por defecto el desktop entry standalone y agrega pruebas para la selección del modo de entrada. La creación de superficies se restaura según la configuración. El comportamiento visual y la reserva de espacio todavía requieren validación en una sesión COSMIC real.
+**Estado:** la corrección `fix/no-floating-main-window` inicia el runtime con `no_main_window(true)`, elimina su antigua ventana flotante de presentación/controles y conserva la configuración accesible desde el dock. El modo applet sigue siendo explícito y opcional. Las superficies se restauran según la configuración; el comportamiento visual requiere validación en una sesión COSMIC real.
 
 ### Etapa 2 — Ciclo de vida persistente y control de instancia
 
