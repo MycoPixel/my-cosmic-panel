@@ -41,11 +41,16 @@ pub fn enable() -> Result<PathBuf, String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("System clock error: {error}"))?
         .as_nanos();
-    let temporary = directory.join(format!(".{AUTOSTART_FILE}.{}-{nonce}.tmp", std::process::id()));
+    let temporary = directory.join(format!(
+        ".{AUTOSTART_FILE}.{}-{nonce}.tmp",
+        std::process::id()
+    ));
     let contents = "[Desktop Entry]\nType=Application\nName=My Cosmic Panel\nComment=Start the configured My Cosmic Panel desktop surfaces\nExec=my-cosmic-panel --standalone\nTerminal=false\nX-GNOME-Autostart-enabled=true\n";
 
     std::fs::write(&temporary, contents)
-        .map_err(|error| format!("Could not write {}: {error}", temporary.display()))?;
+        .map_err(|error| {
+            format!("Could not write {}: {error}", temporary.display())
+        })?;
     if let Err(error) = std::fs::rename(&temporary, &path) {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("Could not activate {}: {error}", path.display()));
