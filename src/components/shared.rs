@@ -14,20 +14,39 @@ pub(crate) fn launcher(style: &str) -> Element<'static, Message> {
 pub(crate) fn applications(
     installed_applications: &[InstalledApplication],
     compact_icons: bool,
-    _style: &str,
+    style: &str,
     favorites: &[String],
 ) -> Element<'static, Message> {
-    let visible = installed_applications
-        .iter()
-        .filter(|application| favorites.contains(&application.desktop_file.to_string_lossy().into_owned()))
-        .take(if compact_icons { 6 } else { 4 });
+    // Follow the order chosen by the user in the favorites list, and do not
+    // silently hide pinned applications when the dock contains more than six.
+    let visible = favorites.iter().filter_map(|favorite| {
+        installed_applications.iter().find(|application| {
+            application.desktop_file.to_string_lossy() == favorite.as_str()
+        })
+    });
 
-    let mut row = widget::row(vec![]).spacing(8);
+    let spacing = match style {
+        "macos" => 10,
+        "windows" => 5,
+        "gnome" => 8,
+        _ => 7,
+    };
+    let icon_size = match (style, compact_icons) {
+        ("macos", true) => 34,
+        ("windows", true) => 26,
+        ("gnome", true) => 30,
+        (_, true) => 28,
+        ("macos", false) => 26,
+        ("windows", false) => 20,
+        ("gnome", false) => 24,
+        (_, false) => 22,
+    };
+
+    let mut row = widget::row(vec![]).spacing(spacing);
     let mut count = 0;
 
     for application in visible {
-        let icon = widget::icon::icon(application.icon.clone())
-            .size(if compact_icons { 28 } else { 22 });
+        let icon = widget::icon::icon(application.icon.clone()).size(icon_size);
 
         let content: Element<'static, Message> = if compact_icons {
             icon.into()
