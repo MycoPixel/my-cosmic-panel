@@ -74,6 +74,22 @@ pub enum Message {
     Tick,
 }
 
+fn map_dock_window_event(
+    event: cosmic::iced::Event,
+    _status: cosmic::iced::event::Status,
+    id: Id,
+) -> Option<Message> {
+    if let cosmic::iced::Event::Window(window_event) = event {
+        match window_event {
+            window::Event::CloseRequested => Some(Message::DockCloseRequested(id)),
+            window::Event::Closed => Some(Message::DockClosed(id)),
+            _ => None,
+        }
+    } else {
+        None
+    }
+}
+
 fn current_local_time() -> String {
     chrono::Local::now().format("%H:%M").to_string()
 }
@@ -122,23 +138,9 @@ impl cosmic::Application for AppModel {
     fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
-        let dock_window = self.dock_window;
         cosmic::iced::Subscription::batch([
             cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            event::listen_with(move |event, _, id| {
-                if Some(id) != dock_window {
-                    return None;
-                }
-                if let cosmic::iced::Event::Window(window_event) = event {
-                    match window_event {
-                        window::Event::CloseRequested => Some(Message::DockCloseRequested(id)),
-                        window::Event::Closed => Some(Message::DockClosed(id)),
-                        _ => None,
-                    }
-                } else {
-                    None
-                }
-            }),
+            event::listen_with(map_dock_window_event),
         ])
     }
 
@@ -208,10 +210,13 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
-            .push(if self.dock_window.is_some() {
-                widget::text("Independent dock window is open").size(10)
-            } else {
-                widget::button::text("Open independent dock").on_press(Message::OpenDock)
+            .push({
+                let dock_control: Element<'_, Message> = if self.dock_window.is_some() {
+                    widget::text("Independent dock window is open").size(10).into()
+                } else {
+                    widget::button::text("Open independent dock").on_press(Message::OpenDock).into()
+                };
+                dock_control
             })
             .push(widget::divider::horizontal::default())
             .push(widget::divider::horizontal::default())
@@ -367,7 +372,11 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::DockOpened(_id) => {}
-            Message::DockCloseRequested(id) => return window::close(id),
+            Message::DockCloseRequested(id) => {
+                if self.dock_window == Some(id) {
+                    return window::close(id);
+                }
+            }
             Message::DockClosed(id) => {
                 if self.dock_window == Some(id) {
                     self.dock_window = None;
