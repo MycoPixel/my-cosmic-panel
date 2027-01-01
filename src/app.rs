@@ -393,7 +393,19 @@ fn dock_window_size(
     }
 
     if matches!(config.dock_edge.as_str(), "left" | "right") {
-        cosmic::iced::Size::new(120.0, width.clamp(320.0, 1400.0))
+        let application_height =
+            application_count as f32 * if config.compact_icons { 48.0 } else { 66.0 };
+        let mut height = 120.0 + application_height + separators * 14.0;
+        if config.show_workspaces {
+            height += 132.0;
+        }
+        if config.show_clock {
+            height += 64.0;
+        }
+        if application_count == 0 {
+            height += 180.0;
+        }
+        cosmic::iced::Size::new(168.0, height.clamp(320.0, 1400.0))
     } else {
         cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
     }
