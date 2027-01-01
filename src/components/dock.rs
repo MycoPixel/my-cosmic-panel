@@ -17,38 +17,51 @@ fn label(style: &str) -> &'static str {
 
 pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Message> {
     let config = data.config;
-    let mut contents = widget::row(vec![])
-        .push(launcher(style))
-        .push(separator(style))
-        .push(applications(
+    let mut parts: Vec<Element<'static, Message>> = vec![
+        launcher(style),
+        separator(style),
+        applications(
             data.installed_applications,
             config.compact_icons,
             style,
             &config.favorites,
             data.windows,
             config.show_running_indicators,
-        ));
+        ),
+    ];
 
     if config.show_workspaces {
-        contents = contents
-            .push(separator(style))
-            .push(workspaces(style, data.workspaces));
+        parts.push(separator(style));
+        parts.push(workspaces(style, data.workspaces));
     }
 
     if config.show_clock {
-        contents = contents
-            .push(separator(style))
-            .push(clock(data.clock_text));
+        parts.push(separator(style));
+        parts.push(clock(data.clock_text));
     }
 
-    contents = contents
-        .push(separator(style))
-        .push(status_area(style, data.system_status));
+    parts.push(separator(style));
+    parts.push(status_area(style, data.system_status));
 
-    let surface = widget::container(contents.spacing(bar_spacing(style)))
-        .padding(surface_padding(style));
+    let spacing = bar_spacing(style);
+    let contents: Element<'static, Message> =
+        if matches!(config.dock_edge.as_str(), "left" | "right") {
+            let mut column = widget::column(vec![]).spacing(spacing);
+            for part in parts {
+                column = column.push(part);
+            }
+            column.into()
+        } else {
+            let mut row = widget::row(vec![]).spacing(spacing);
+            for part in parts {
+                row = row.push(part);
+            }
+            row.into()
+        };
 
-    surface.into()
+    widget::container(contents)
+        .padding(surface_padding(style))
+        .into()
 }
 
 pub(crate) fn preview(data: &ViewData<'_>, style: &str) -> Element<'static, Message> {
