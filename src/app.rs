@@ -845,6 +845,10 @@ impl cosmic::Application for AppModel {
         // still flow through PopupClosed as before.
         if self.standalone && self.core.main_window_id() == Some(id) {
             None
+        } else if self.standalone
+            && (self.settings_window == Some(id) || self.dock_window == Some(id))
+        {
+            Some(Message::DockCloseRequested(id))
         } else {
             Some(Message::PopupClosed(id))
         }
@@ -1019,6 +1023,11 @@ impl cosmic::Application for AppModel {
 
         let mut content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
+            .push_maybe(
+                self.standalone.then_some(
+                    widget::button::text("Close settings").on_press(Message::CloseSettings),
+                ),
+            )
             .push(
                 widget::text(format!("{} layout · {} appearance", mode.label(), style.label()))
                     .size(11),
