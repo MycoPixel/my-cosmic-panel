@@ -395,8 +395,17 @@ impl cosmic::Application for AppModel {
                 self.installed_applications.len(),
                 self.config.favorites.len()
             )).size(10))
-            .push(widget::text_input("Search installed applications", &self.application_search)
-                .on_input(Message::SearchApplications))
+            .push(
+                widget::row(vec![])
+                    .push(widget::text_input("Search installed applications", &self.application_search)
+                        .on_input(Message::SearchApplications))
+                    .push(if self.application_search.is_empty() {
+                        widget::button::text("Clear")
+                    } else {
+                        widget::button::text("Clear").on_press(Message::SearchApplications(String::new()))
+                    })
+                    .spacing(6),
+            )
             .push(widget::text(format!(
                 "Showing {} of {} installed applications",
                 matching_count,
