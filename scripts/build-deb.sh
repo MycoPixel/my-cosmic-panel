@@ -43,7 +43,7 @@ mkdir -p "$STAGE/DEBIAN" \
     "$STAGE/usr/share/icons/hicolor/scalable/apps"
 
 install -Dm0755 "$BIN" "$STAGE/usr/bin/$APP"
-install -Dm0644 "$ROOT/resources/$APP_ID.desktop" "$STAGE/usr/share/applications/$APP_ID.desktop"
+install -Dm0644 "$ROOT/resources/my-cosmic-panel.desktop" "$STAGE/usr/share/applications/my-cosmic-panel.desktop"
 install -Dm0644 "$ROOT/resources/$APP_ID.metainfo.xml" "$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 install -Dm0644 "$ROOT/resources/icon.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 
