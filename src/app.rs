@@ -50,6 +50,7 @@ pub struct AppModel {
     application_search: String,
     dock_window: Option<Id>,
     layer_dock: Option<Id>,
+    dock_hidden: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -74,7 +75,26 @@ pub enum Message {
     DockCloseRequested(Id),
     DockClosed(Id),
     CloseDock,
+    ToggleAutoHide(bool),
+    DockPointerEntered(Id),
+    DockPointerLeft(Id),
     Tick,
+}
+
+fn map_dock_pointer_event(
+    event: cosmic::iced::Event,
+    _status: cosmic::iced::event::Status,
+    id: Id,
+) -> Option<Message> {
+    if let cosmic::iced::Event::Mouse(mouse_event) = event {
+        match mouse_event {
+            cosmic::iced::mouse::Event::CursorEntered => Some(Message::DockPointerEntered(id)),
+            cosmic::iced::mouse::Event::CursorLeft => Some(Message::DockPointerLeft(id)),
+            _ => None,
+        }
+    } else {
+        None
+    }
 }
 
 fn map_dock_window_event(
@@ -194,6 +214,7 @@ impl cosmic::Application for AppModel {
         cosmic::iced::Subscription::batch([
             cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             event::listen_with(map_dock_window_event),
+            event::listen_with(map_dock_pointer_event),
         ])
     }
 
@@ -263,6 +284,7 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
+            .push(widget::settings::item("Dock auto-hide", widget::toggler(self.config.auto_hide).on_toggle(Message::ToggleAutoHide)))
             .push(if self.layer_dock.is_some() {
                 widget::button::text("Close anchored dock").on_press(Message::CloseLayerDock)
             } else {
@@ -371,6 +393,7 @@ impl cosmic::Application for AppModel {
                 | Message::ToggleClock(_)
                 | Message::ToggleWorkspaces(_)
                 | Message::ToggleCompactIcons(_)
+                | Message::ToggleAutoHide(_)
                 | Message::ToggleFavorite(_)
                 | Message::MoveFavoriteUp(_)
                 | Message::MoveFavoriteDown(_)
@@ -394,6 +417,15 @@ impl cosmic::Application for AppModel {
             Message::ToggleClock(value) => self.config.show_clock = value,
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
+            Message::ToggleAutoHide(value) => {
+                self.config.auto_hide = value;
+                if !value {
+                    if let Some(id) = self.layer_dock {
+                        self.dock_hidden = false;
+                        return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, 16, 0).map(cosmic::Action::App);
+                    }
+                }
+            }
             Message::ToggleFavorite(path) => {
                 if self.config.favorites.iter().any(|favorite| favorite == &path) {
                     self.config.favorites.retain(|favorite| favorite != &path);
@@ -425,6 +457,7 @@ impl cosmic::Application for AppModel {
             }
             Message::OpenLayerDock => {
                 if self.layer_dock.is_none() {
+                    self.dock_hidden = false;
                     let id = Id::unique();
                     self.layer_dock = Some(id);
                     let action = cosmic::surface::action::app_layer_shell(
@@ -462,6 +495,7 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::CloseLayerDock => {
+                self.dock_hidden = false;
                 if let Some(id) = self.layer_dock.take() {
                     let action = cosmic::surface::action::destroy_layer_shell(id);
                     return Task::done(cosmic::Action::Surface(action));
@@ -493,6 +527,19 @@ impl cosmic::Application for AppModel {
             Message::CloseDock => {
                 if let Some(id) = self.dock_window {
                     return window::close(id);
+                }
+            }
+            Message::DockPointerEntered(id) => {
+                if self.layer_dock == Some(id) && self.config.auto_hide && self.dock_hidden {
+                    self.dock_hidden = false;
+                    return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, 16, 0).map(cosmic::Action::App);
+                }
+            }
+            Message::DockPointerLeft(id) => {
+                if self.layer_dock == Some(id) && self.config.auto_hide && !self.dock_hidden {
+                    self.dock_hidden = true;
+                    // Leave a small visible strip to let the pointer reveal the dock.
+                    return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, -72, 0).map(cosmic::Action::App);
                 }
             }
             Message::LaunchApplication(desktop_file) => {
