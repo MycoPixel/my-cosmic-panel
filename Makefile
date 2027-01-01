@@ -49,7 +49,6 @@ uninstall-applet:
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(APP)
-	rm -f $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
 	rm -f $(DESTDIR)$(DATADIR)/applications/my-cosmic-panel.desktop
 	rm -f $(DESTDIR)$(DATADIR)/applications/$(APP_ID).desktop
 	rm -f $(DESTDIR)$(DATADIR)/metainfo/$(APP_ID).metainfo.xml
