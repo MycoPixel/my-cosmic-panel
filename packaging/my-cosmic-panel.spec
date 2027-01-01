@@ -47,6 +47,8 @@ cargo build --release --locked
 %install
 install -Dm0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
 install -Dm0644 resources/%{app_id}.desktop %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/applications/my-cosmic-panel.desktop
+install -Dm0644 resources/my-cosmic-panel.desktop %{buildroot}%{_datadir}/applications/my-cosmic-panel.desktop
 install -Dm0644 resources/%{app_id}.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
 install -Dm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
