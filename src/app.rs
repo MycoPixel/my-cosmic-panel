@@ -64,6 +64,7 @@ pub enum Message {
     MoveFavoriteUp(String),
     MoveFavoriteDown(String),
     SearchApplications(String),
+    RefreshApplications,
     Tick,
 }
 
@@ -183,7 +184,12 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
             .push(widget::divider::horizontal::default())
             .push(widget::divider::horizontal::default())
-            .push(widget::text("PIN APPLICATIONS").size(12));
+            .push(
+                widget::row(vec![])
+                    .push(widget::text("PIN APPLICATIONS").size(12))
+                    .push(widget::button::text("Refresh").on_press(Message::RefreshApplications))
+                    .spacing(8),
+            );
 
         let search_query = self.application_search.to_lowercase();
         let mut application_rows = widget::column(vec![]).spacing(2);
@@ -312,6 +318,13 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::SearchApplications(query) => self.application_search = query,
+            Message::RefreshApplications => {
+                self.installed_applications = crate::apps::discover_installed_applications();
+                self.config_status = Some(format!(
+                    "Application catalog refreshed: {} applications found",
+                    self.installed_applications.len()
+                ));
+            }
             Message::LaunchApplication(desktop_file) => {
                 match std::process::Command::new("gio")
                     .arg("launch")
