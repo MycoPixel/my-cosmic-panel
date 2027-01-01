@@ -376,6 +376,10 @@ impl cosmic::Application for AppModel {
                 } else {
                     widget::button::text(favorite_label)
                 })
+                .push(
+                    widget::button::text("Unpin")
+                        .on_press(Message::ToggleFavorite(favorite.clone())),
+                )
                 .push(up_button)
                 .push(down_button);
             if index == 0 {
