@@ -21,6 +21,7 @@ check:
 test:
 	$(CARGO) test
 	desktop-file-validate resources/$(APP_ID).desktop
+	desktop-file-validate resources/my-cosmic-panel.desktop
 	appstreamcli validate --no-net resources/$(APP_ID).metainfo.xml
 
 install: release
