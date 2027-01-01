@@ -213,6 +213,7 @@ pub enum Message {
     SelectStyle(Style),
     SelectMode(Mode),
     SelectPanelEdge(Edge),
+    SelectDockEdge(Edge),
     SelectDockMonitor(MonitorScope),
     SelectPanelMonitor(MonitorScope),
     ToggleClock(bool),
@@ -391,7 +392,11 @@ fn dock_window_size(
         width += 180.0;
     }
 
-    cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
+    if matches!(config.dock_edge.as_str(), "left" | "right") {
+        cosmic::iced::Size::new(120.0, width.clamp(320.0, 1400.0))
+    } else {
+        cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
+    }
 }
 
 fn panel_margin(
@@ -418,13 +423,31 @@ fn panel_margin(
     }
 }
 
-fn dock_margin(hidden: bool, size: Option<cosmic::iced::Size>) -> (i32, i32, i32, i32) {
+fn dock_margin(
+    edge: &str,
+    hidden: bool,
+    size: Option<cosmic::iced::Size>,
+) -> (i32, i32, i32, i32) {
     if !hidden {
-        return (0, 0, 16, 0);
+        return match edge {
+            "top" => (16, 0, 0, 0),
+            "left" => (0, 0, 0, 16),
+            "right" => (0, 16, 0, 0),
+            _ => (0, 0, 16, 0),
+        };
     }
-    let extent = size.map(|size| size.height).unwrap_or(80.0);
+
+    let extent = match edge {
+        "left" | "right" => size.map(|size| size.width).unwrap_or(120.0),
+        _ => size.map(|size| size.height).unwrap_or(80.0),
+    };
     let offset = -((extent.round() as i32) - 4).max(1);
-    (0, 0, offset, 0)
+    match edge {
+        "top" => (offset, 0, 0, 0),
+        "left" => (0, 0, 0, offset),
+        "right" => (0, offset, 0, 0),
+        _ => (0, 0, offset, 0),
+    }
 }
 
 fn current_local_time() -> String {
@@ -597,6 +620,7 @@ impl AppModel {
             self.config_status = Some(note);
         }
 
+        let edge = self.config.dock_edge.clone();
         let mut tasks = Vec::new();
         for output in outputs {
             let id = Id::unique();
@@ -605,6 +629,7 @@ impl AppModel {
                 hidden: false,
                 size: None,
             });
+            let edge = edge.clone();
             let action = cosmic::surface::action::app_layer_shell(
                 |_| cosmic::surface::action::LiveSettings::default(),
                 move |_| {
@@ -615,20 +640,36 @@ impl AppModel {
                         IcedMargin, IcedOutput, SctkLayerSurfaceSettings,
                     };
 
+                    let (anchor, margin) = match edge.as_str() {
+                        "top" => (
+                            Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                            IcedMargin { top: 16, ..Default::default() },
+                        ),
+                        "left" => (
+                            Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM,
+                            IcedMargin { left: 16, ..Default::default() },
+                        ),
+                        "right" => (
+                            Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM,
+                            IcedMargin { right: 16, ..Default::default() },
+                        ),
+                        _ => (
+                            Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                            IcedMargin { bottom: 16, ..Default::default() },
+                        ),
+                    };
+
                     SctkLayerSurfaceSettings {
                         id,
                         layer: Layer::Top,
                         keyboard_interactivity: KeyboardInteractivity::OnDemand,
-                        anchor: Anchor::BOTTOM,
+                        anchor,
                         output: output
                             .as_ref()
                             .map(|output| IcedOutput::Output(output.clone()))
                             .unwrap_or(IcedOutput::Active),
                         namespace: "my-cosmic-panel-dock".to_string(),
-                        margin: IcedMargin {
-                            bottom: 16,
-                            ..Default::default()
-                        },
+                        margin,
                         size: None,
                         exclusive_zone: 0,
                         ..Default::default()
@@ -737,7 +778,7 @@ impl AppModel {
         {
             if self.config.auto_hide && surface.hidden {
                 surface.hidden = false;
-                let (top, right, bottom, left) = dock_margin(false, surface.size);
+                let (top, right, bottom, left) = dock_margin(&self.config.dock_edge, false, surface.size);
                 return Some(
                     cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                         id, top, right, bottom, left,
@@ -901,6 +942,7 @@ impl cosmic::Application for AppModel {
         let style = Style::from_id(&self.config.style);
         let mode = Mode::from_id(&self.config.mode);
         let edge = Edge::from_id(&self.config.panel_edge);
+        let dock_edge = Edge::from_id(&self.config.dock_edge);
         let dock_monitor = MonitorScope::from_id(&self.config.dock_monitor);
         let panel_monitor = MonitorScope::from_id(&self.config.panel_monitor);
         let monitor_choices = || {
@@ -938,6 +980,16 @@ impl cosmic::Application for AppModel {
                     .on_press(Message::SelectPanelEdge(value))
             } else {
                 widget::button::text(value.label()).on_press(Message::SelectPanelEdge(value))
+            });
+        }
+
+        let mut dock_edges = widget::row(vec![]).spacing(4);
+        for value in Edge::ALL {
+            dock_edges = dock_edges.push(if dock_edge == value {
+                widget::button::suggested(format!("✓ {}", value.label()))
+                    .on_press(Message::SelectDockEdge(value))
+            } else {
+                widget::button::text(value.label()).on_press(Message::SelectDockEdge(value))
             });
         }
 
@@ -1052,6 +1104,8 @@ impl cosmic::Application for AppModel {
             .push(widget::text("PANEL EDGE / POSITION").size(12))
             .push(edges)
             .push(widget::text(format!("Selected edge: {}", edge.label())).size(11))
+            .push(widget::text("DOCK POSITION").size(12))
+            .push(dock_edges)
             .push(widget::text("DOCK MONITOR").size(12))
             .push(dock_monitors)
             .push(widget::text("PANEL MONITOR").size(12))
@@ -1369,7 +1423,8 @@ impl cosmic::Application for AppModel {
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         let should_save = matches!(
             &message,
-            Message::SelectStyle(_)
+            Message::SelectDockEdge(_)
+                | Message::SelectStyle(_)
                 | Message::SelectMode(_)
                 | Message::SelectPanelEdge(_)
                 | Message::SelectDockMonitor(_)
@@ -1494,6 +1549,15 @@ impl cosmic::Application for AppModel {
                     ));
                 }
             }
+            Message::SelectDockEdge(value) => {
+                self.config.dock_edge = value.id().into();
+                follow_up_task = self.recreate_anchored(true, false);
+                self.config_status = Some(if self.layer_docks.is_empty() {
+                    "Dock position saved; open the anchored dock to use it".to_string()
+                } else {
+                    format!("Dock moved to the {} edge", value.label().to_lowercase())
+                });
+            }
             Message::SelectPanelEdge(value) => {
                 self.config.panel_edge = value.id().into();
                 follow_up_task = self.recreate_anchored(false, true);
@@ -1534,7 +1598,7 @@ impl cosmic::Application for AppModel {
                 let mut tasks = Vec::new();
                 for surface in &mut self.layer_docks {
                     surface.hidden = false;
-                    let (top, right, bottom, left) = dock_margin(false, surface.size);
+                    let (top, right, bottom, left) = dock_margin(&self.config.dock_edge, false, surface.size);
                     tasks.push(
                         cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                             surface.id, top, right, bottom, left,
@@ -1696,7 +1760,7 @@ impl cosmic::Application for AppModel {
                 {
                     if self.config.auto_hide && !surface.hidden {
                         surface.hidden = true;
-                        let (top, right, bottom, left) = dock_margin(true, surface.size);
+                        let (top, right, bottom, left) = dock_margin(&self.config.dock_edge, true, surface.size);
                         return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
                             id, top, right, bottom, left,
                         )
@@ -1909,8 +1973,14 @@ mod tests {
     #[test]
     fn hidden_dock_and_panel_leave_a_trigger_strip() {
         let dock_size = Some(cosmic::iced::Size::new(400.0, 80.0));
-        assert_eq!(dock_margin(false, dock_size), (0, 0, 16, 0));
-        assert_eq!(dock_margin(true, dock_size), (0, 0, -76, 0));
+        assert_eq!(dock_margin("bottom", false, dock_size), (0, 0, 16, 0));
+        assert_eq!(dock_margin("bottom", true, dock_size), (0, 0, -76, 0));
+        assert_eq!(dock_margin("top", true, dock_size), (-76, 0, 0, 0));
+        assert_eq!(dock_margin("left", true, dock_size), (0, 0, 0, -396));
+        assert_eq!(dock_margin("right", true, dock_size), (0, -396, 0, 0));
+        assert_eq!(dock_margin("top", false, dock_size), (16, 0, 0, 0));
+        assert_eq!(dock_margin("left", false, dock_size), (0, 0, 0, 16));
+        assert_eq!(dock_margin("right", false, dock_size), (0, 16, 0, 0));
         let panel_size = Some(cosmic::iced::Size::new(500.0, 52.0));
         let (top, right, bottom, left) = panel_margin("bottom", true, panel_size);
         assert_eq!(bottom, -48);
