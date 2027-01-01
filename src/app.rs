@@ -348,8 +348,9 @@ impl cosmic::Application for AppModel {
         }).count();
         let mut pinned_rows = widget::column(vec![]).spacing(2);
         for (index, favorite) in self.config.favorites.iter().enumerate() {
-            let name = self.installed_applications.iter()
-                .find(|application| application.desktop_file.to_string_lossy() == favorite.as_str())
+            let application = self.installed_applications.iter()
+                .find(|application| application.desktop_file.to_string_lossy() == favorite.as_str());
+            let name = application
                 .map(|application| application.name.clone())
                 .unwrap_or_else(|| std::path::Path::new(favorite).file_stem()
                     .and_then(|value| value.to_str()).unwrap_or("Unknown application").to_string());
@@ -363,7 +364,11 @@ impl cosmic::Application for AppModel {
             } else {
                 widget::button::text("↓").on_press(Message::MoveFavoriteDown(favorite.clone())).padding([2, 6])
             };
-            let mut row = widget::row(vec![])
+            let mut row = widget::row(vec![]);
+            if let Some(application) = application {
+                row = row.push(widget::icon::icon(application.icon.clone()).size(20));
+            }
+            row = row
                 .push(widget::text(format!("{}. {}", index + 1, name)).size(11))
                 .push(up_button)
                 .push(down_button);
