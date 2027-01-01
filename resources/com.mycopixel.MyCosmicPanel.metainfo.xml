@@ -8,6 +8,9 @@
   <description>
     <p>A configurable native COSMIC applet exploring panel, dock and hybrid layouts with macOS, Windows, GNOME and COSMIC visual presets.</p>
   </description>
+  <developer id="io.github.mycosmicpanel">
+    <name>MycoPixel</name>
+  </developer>
   <url type="homepage">https://github.com/MycoPixel/my-cosmic-panel</url>
   <url type="vcs-browser">https://github.com/MycoPixel/my-cosmic-panel</url>
   <launchable type="desktop-id">com.mycopixel.MyCosmicPanel.desktop</launchable>

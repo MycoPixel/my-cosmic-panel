@@ -1,21 +1,44 @@
-use crate::components::panel_preview;
+use crate::components::{self, panel_preview, ViewData};
 use crate::config::Config;
+use crate::system::SystemStatus;
+use crate::wayland::{
+    self, WaylandRequest, WaylandSender, WaylandUpdate, WindowInfo, WorkspaceInfo,
+};
+use cosmic::cctk::sctk::output::OutputInfo;
+use cosmic::cctk::wayland_client::Proxy;
+use cosmic::cctk::wayland_client::protocol::wl_output::WlOutput;
 use cosmic::cosmic_config::{self, CosmicConfigEntry};
-use cosmic::iced::{event, window, window::Id, Length, Limits};
+use cosmic::iced::event::{self, PlatformSpecific, wayland as iced_wayland};
+use cosmic::iced::{keyboard, touch, window, window::Id, Length, Limits};
 use cosmic::prelude::*;
 use cosmic::{widget, Element};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Style { Cosmic, Macos, Windows, Gnome }
+pub enum Style {
+    Cosmic,
+    Macos,
+    Windows,
+    Gnome,
+}
 
 impl Style {
     const ALL: [Self; 4] = [Self::Cosmic, Self::Macos, Self::Windows, Self::Gnome];
     fn id(self) -> &'static str {
-        match self { Self::Cosmic => "cosmic", Self::Macos => "macos", Self::Windows => "windows", Self::Gnome => "gnome" }
+        match self {
+            Self::Cosmic => "cosmic",
+            Self::Macos => "macos",
+            Self::Windows => "windows",
+            Self::Gnome => "gnome",
+        }
     }
     fn label(self) -> &'static str {
-        match self { Self::Cosmic => "COSMIC", Self::Macos => "macOS", Self::Windows => "Windows", Self::Gnome => "GNOME" }
+        match self {
+            Self::Cosmic => "COSMIC",
+            Self::Macos => "macOS",
+            Self::Windows => "Windows",
+            Self::Gnome => "GNOME",
+        }
     }
     fn from_id(id: &str) -> Self {
         Self::ALL.into_iter().find(|v| v.id() == id).unwrap_or(Self::Cosmic)
@@ -23,19 +46,129 @@ impl Style {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode { Hybrid, Dock, Panel }
+pub enum Mode {
+    Hybrid,
+    Dock,
+    Panel,
+}
 
 impl Mode {
     const ALL: [Self; 3] = [Self::Hybrid, Self::Dock, Self::Panel];
     fn id(self) -> &'static str {
-        match self { Self::Hybrid => "hybrid", Self::Dock => "dock", Self::Panel => "panel" }
+        match self {
+            Self::Hybrid => "hybrid",
+            Self::Dock => "dock",
+            Self::Panel => "panel",
+        }
     }
     fn label(self) -> &'static str {
-        match self { Self::Hybrid => "Hybrid", Self::Dock => "Dock only", Self::Panel => "Panel only" }
+        match self {
+            Self::Hybrid => "Hybrid",
+            Self::Dock => "Dock only",
+            Self::Panel => "Panel only",
+        }
     }
     fn from_id(id: &str) -> Self {
         Self::ALL.into_iter().find(|v| v.id() == id).unwrap_or(Self::Hybrid)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    const ALL: [Self; 4] = [Self::Top, Self::Bottom, Self::Left, Self::Right];
+    fn id(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Top => "Top",
+            Self::Bottom => "Bottom",
+            Self::Left => "Left",
+            Self::Right => "Right",
+        }
+    }
+    fn from_id(id: &str) -> Self {
+        Self::ALL.into_iter().find(|v| v.id() == id).unwrap_or(Self::Top)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MonitorScope {
+    Active,
+    All,
+    Output(String),
+}
+
+impl MonitorScope {
+    fn id(&self) -> String {
+        match self {
+            Self::Active => "active".to_string(),
+            Self::All => "all".to_string(),
+            Self::Output(key) => key.clone(),
+        }
+    }
+
+    fn from_id(id: &str) -> Self {
+        match id.trim() {
+            "" | "active" => Self::Active,
+            "all" => Self::All,
+            other => Self::Output(other.to_string()),
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Active => "Active output".to_string(),
+            Self::All => "All outputs".to_string(),
+            Self::Output(key) => key.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ManagedSurface {
+    id: Id,
+    hidden: bool,
+    size: Option<cosmic::iced::Size>,
+}
+
+#[derive(Debug, Clone)]
+struct MonitorEntry {
+    key: String,
+    label: String,
+    output: WlOutput,
+}
+
+fn monitor_key(output: &WlOutput, info: Option<&OutputInfo>) -> String {
+    info.and_then(|info| info.name.clone())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| format!("output-{}", output.id().protocol_id()))
+}
+
+fn monitor_label(key: &str, info: Option<&OutputInfo>) -> String {
+    let Some(info) = info else {
+        return key.to_string();
+    };
+    let dimensions = info
+        .modes
+        .iter()
+        .find(|mode| mode.current)
+        .filter(|mode| mode.dimensions.0 > 0 && mode.dimensions.1 > 0)
+        .map(|mode| format!(" ({}×{})", mode.dimensions.0, mode.dimensions.1))
+        .unwrap_or_default();
+    format!("{key}{dimensions}")
 }
 
 #[derive(Default)]
@@ -49,19 +182,38 @@ pub struct AppModel {
     installed_applications: Vec<crate::apps::InstalledApplication>,
     application_search: String,
     dock_window: Option<Id>,
-    layer_dock: Option<Id>,
-    dock_hidden: bool,
+    layer_docks: Vec<ManagedSurface>,
+    panels: Vec<ManagedSurface>,
+    monitors: Vec<MonitorEntry>,
+    windows: Vec<WindowInfo>,
+    workspaces: Vec<WorkspaceInfo>,
+    window_tracking: bool,
+    window_activate: bool,
+    window_close: bool,
+    workspace_control: bool,
+    wayland_tx: Option<WaylandSender>,
+    wayland_connected: bool,
+    wayland_note: Option<String>,
+    system_status: SystemStatus,
+    tick_count: u64,
 }
 
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
     PopupClosed(Id),
+    DismissPopup,
     SelectStyle(Style),
     SelectMode(Mode),
+    SelectPanelEdge(Edge),
+    SelectDockMonitor(MonitorScope),
+    SelectPanelMonitor(MonitorScope),
     ToggleClock(bool),
     ToggleWorkspaces(bool),
     ToggleCompactIcons(bool),
+    ToggleAutoHide(bool),
+    TogglePanelAutoHide(bool),
+    ToggleRunningIndicators(bool),
     LaunchApplication(std::path::PathBuf),
     ToggleFavorite(String),
     MoveFavoriteUp(String),
@@ -74,33 +226,28 @@ pub enum Message {
     OpenDock,
     OpenLayerDock,
     CloseLayerDock,
+    OpenPanel,
+    ClosePanel,
     DockOpened(Id),
     DockCloseRequested(Id),
     DockClosed(Id),
     CloseDock,
-    ToggleAutoHide(bool),
-    DockPointerEntered(Id),
-    DockPointerLeft(Id),
+    SurfacePointerEntered(Id),
+    SurfacePointerLeft(Id),
+    SurfaceTouched(Id),
+    SurfaceResized(Id, cosmic::iced::Size),
+    OutputCreated(WlOutput, Option<OutputInfo>),
+    OutputUpdated(WlOutput, OutputInfo),
+    OutputRemoved(WlOutput),
+    ActivateWindow(u32),
+    CloseWindow(u32),
+    ActivateWorkspace(u32),
+    ActivateWorkspaceByIndex(usize),
+    WaylandUpdate(WaylandUpdate),
     Tick,
 }
 
-fn map_dock_pointer_event(
-    event: cosmic::iced::Event,
-    _status: cosmic::iced::event::Status,
-    id: Id,
-) -> Option<Message> {
-    if let cosmic::iced::Event::Mouse(mouse_event) = event {
-        match mouse_event {
-            cosmic::iced::mouse::Event::CursorEntered => Some(Message::DockPointerEntered(id)),
-            cosmic::iced::mouse::Event::CursorLeft => Some(Message::DockPointerLeft(id)),
-            _ => None,
-        }
-    } else {
-        None
-    }
-}
-
-fn map_dock_window_event(
+fn map_window_event(
     event: cosmic::iced::Event,
     _status: cosmic::iced::event::Status,
     id: Id,
@@ -109,10 +256,76 @@ fn map_dock_window_event(
         match window_event {
             window::Event::CloseRequested => Some(Message::DockCloseRequested(id)),
             window::Event::Closed => Some(Message::DockClosed(id)),
+            window::Event::Opened { size, .. } | window::Event::Resized(size) => {
+                Some(Message::SurfaceResized(id, size))
+            }
             _ => None,
         }
     } else {
         None
+    }
+}
+
+fn map_surface_pointer_event(
+    event: cosmic::iced::Event,
+    _status: cosmic::iced::event::Status,
+    id: Id,
+) -> Option<Message> {
+    match event {
+        cosmic::iced::Event::Mouse(mouse_event) => match mouse_event {
+            cosmic::iced::mouse::Event::CursorEntered => Some(Message::SurfacePointerEntered(id)),
+            cosmic::iced::mouse::Event::CursorLeft => Some(Message::SurfacePointerLeft(id)),
+            _ => None,
+        },
+        cosmic::iced::Event::Touch(touch::Event::FingerPressed { .. }) => {
+            Some(Message::SurfaceTouched(id))
+        }
+        _ => None,
+    }
+}
+
+fn map_wayland_output_event(
+    event: cosmic::iced::Event,
+    _status: cosmic::iced::event::Status,
+    _id: Id,
+) -> Option<Message> {
+    let cosmic::iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
+        iced_wayland::Event::Output(output_event, output),
+    )) = event
+    else {
+        return None;
+    };
+
+    match output_event {
+        iced_wayland::OutputEvent::Created(info) => Some(Message::OutputCreated(output, info)),
+        iced_wayland::OutputEvent::InfoUpdate(info) => Some(Message::OutputUpdated(output, info)),
+        iced_wayland::OutputEvent::Removed => Some(Message::OutputRemoved(output)),
+    }
+}
+
+fn map_keyboard_event(
+    event: cosmic::iced::Event,
+    _status: cosmic::iced::event::Status,
+    _id: Id,
+) -> Option<Message> {
+    let cosmic::iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event
+    else {
+        return None;
+    };
+
+    match key.as_ref() {
+        keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Message::DismissPopup),
+        keyboard::Key::Named(keyboard::key::Named::F1) => Some(Message::TogglePopup),
+        keyboard::Key::Character(character) if modifiers.control() => match character {
+            "r" => Some(Message::RefreshApplications),
+            "l" => Some(Message::TogglePopup),
+            other => other
+                .parse::<usize>()
+                .ok()
+                .filter(|index| (1..=9).contains(index))
+                .map(Message::ActivateWorkspaceByIndex),
+        },
+        _ => None,
     }
 }
 
@@ -127,34 +340,42 @@ fn dock_window_size(
         _ => 7.0,
     };
 
-    let application_width = config.favorites.iter().filter_map(|favorite| {
-        installed_applications.iter().find(|application| {
-            application.desktop_file.to_string_lossy() == favorite.as_str()
+    let application_width = config
+        .favorites
+        .iter()
+        .filter_map(|favorite| {
+            installed_applications.iter().find(|application| {
+                application.desktop_file.to_string_lossy() == favorite.as_str()
+            })
         })
-    }).map(|application| {
-        if config.compact_icons {
-            42.0
-        } else {
-            (application.name.chars().count().min(18) as f32 * 6.5 + 38.0).max(64.0)
-        }
-    }).sum::<f32>();
-
-    let application_count = config.favorites.iter().filter(|favorite| {
-        installed_applications.iter().any(|application| {
-            application.desktop_file.to_string_lossy() == favorite.as_str()
+        .map(|application| {
+            if config.compact_icons {
+                42.0
+            } else {
+                (application.name.chars().count().min(18) as f32 * 6.5 + 38.0).max(64.0)
+            }
         })
-    }).count();
+        .sum::<f32>();
 
-    let separators = 1.0
-        + if config.show_workspaces { 1.0 } else { 0.0 }
-        + if config.show_clock { 1.0 } else { 0.0 };
-    let mut width = 92.0
+    let application_count = config
+        .favorites
+        .iter()
+        .filter(|favorite| {
+            installed_applications.iter().any(|application| {
+                application.desktop_file.to_string_lossy() == favorite.as_str()
+            })
+        })
+        .count();
+
+    let separators =
+        1.0 + if config.show_workspaces { 1.0 } else { 0.0 } + if config.show_clock { 1.0 } else { 0.0 };
+    let mut width = 120.0
         + application_width
         + application_count.saturating_sub(1) as f32 * style_spacing
         + separators * 14.0;
 
     if config.show_workspaces {
-        width += 112.0;
+        width += 132.0;
     }
     if config.show_clock {
         width += 64.0;
@@ -166,8 +387,373 @@ fn dock_window_size(
     cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
 }
 
+fn panel_margin(
+    edge: &str,
+    hidden: bool,
+    size: Option<cosmic::iced::Size>,
+) -> (i32, i32, i32, i32) {
+    if !hidden {
+        return (0, 0, 0, 0);
+    }
+
+    // Keep a four-pixel trigger strip visible on the configured edge so the
+    // surface can be revealed again by entering it with a pointer or touch.
+    let extent = match edge {
+        "left" | "right" => size.map(|size| size.width).unwrap_or(120.0),
+        _ => size.map(|size| size.height).unwrap_or(52.0),
+    };
+    let offset = -((extent.round() as i32) - 4).max(1);
+    match edge {
+        "bottom" => (0, 0, offset, 0),
+        "left" => (0, 0, 0, offset),
+        "right" => (0, offset, 0, 0),
+        _ => (offset, 0, 0, 0),
+    }
+}
+
+fn dock_margin(hidden: bool, size: Option<cosmic::iced::Size>) -> (i32, i32, i32, i32) {
+    if !hidden {
+        return (0, 0, 16, 0);
+    }
+    let extent = size.map(|size| size.height).unwrap_or(80.0);
+    let offset = -((extent.round() as i32) - 4).max(1);
+    (0, 0, offset, 0)
+}
+
 fn current_local_time() -> String {
     chrono::Local::now().format("%H:%M").to_string()
+}
+
+impl AppModel {
+    fn view_data(&self) -> ViewData<'_> {
+        ViewData {
+            config: &self.config,
+            clock_text: &self.clock_text,
+            installed_applications: &self.installed_applications,
+            windows: &self.windows,
+            workspaces: &self.workspaces,
+            system_status: &self.system_status,
+        }
+    }
+
+    fn send_wayland_request(&mut self, request: WaylandRequest) {
+        match self.wayland_tx.as_ref() {
+            Some(sender) => {
+                if sender.send(request).is_err() {
+                    self.wayland_note = Some("Wayland control channel is closed".to_string());
+                    self.config_status =
+                        Some("Could not send request to the compositor".to_string());
+                }
+            }
+            None => {
+                self.config_status =
+                    Some("Window tracking is not connected to a Wayland compositor".to_string());
+            }
+        }
+    }
+
+    fn upsert_monitor(
+        &mut self,
+        output: WlOutput,
+        info: Option<OutputInfo>,
+    ) -> (String, bool) {
+        let key = monitor_key(&output, info.as_ref());
+        let label = monitor_label(&key, info.as_ref());
+        let mut topology_changed = false;
+        if let Some(monitor) = self
+            .monitors
+            .iter_mut()
+            .find(|monitor| monitor.output == output)
+        {
+            let previous_key = std::mem::replace(&mut monitor.key, key.clone());
+            monitor.label = label;
+            if previous_key != key {
+                topology_changed = true;
+                let mut config_changed = false;
+                for configured in [&mut self.config.dock_monitor, &mut self.config.panel_monitor] {
+                    if configured == &previous_key {
+                        *configured = key.clone();
+                        config_changed = true;
+                    }
+                }
+                if config_changed {
+                    self.persist_config();
+                }
+            }
+        } else {
+            topology_changed = true;
+            self.monitors.push(MonitorEntry {
+                key: key.clone(),
+                label,
+                output,
+            });
+        }
+        self.monitors.sort_by(|a, b| a.key.cmp(&b.key));
+        (key, topology_changed)
+    }
+
+    fn remove_monitor(&mut self, output: &WlOutput) -> Option<String> {
+        let index = self
+            .monitors
+            .iter()
+            .position(|monitor| &monitor.output == output)?;
+        Some(self.monitors.remove(index).key)
+    }
+
+    fn persist_config(&mut self) {
+        self.config_status = Some(match self.config_handler.as_ref() {
+            Some(handler) => match self.config.write_entry(handler) {
+                Ok(()) => "Settings saved".to_string(),
+                Err(error) => {
+                    eprintln!("My Cosmic Panel: could not save configuration: {error}");
+                    format!("Could not save settings: {error}")
+                }
+            },
+            None => "Settings changed, but COSMIC configuration is unavailable".to_string(),
+        });
+    }
+
+    fn scope_uses_output(scope: &MonitorScope, key: &str) -> bool {
+        matches!(scope, MonitorScope::All)
+            || matches!(scope, MonitorScope::Output(configured) if configured == key)
+    }
+
+    fn resolve_monitor_outputs(&self, configured: &str) -> (Vec<Option<WlOutput>>, Option<String>) {
+        match MonitorScope::from_id(configured) {
+            MonitorScope::Active => (vec![None], None),
+            MonitorScope::All => {
+                if self.monitors.is_empty() {
+                    (
+                        vec![None],
+                        Some("No output list reported yet; using the active output".to_string()),
+                    )
+                } else {
+                    (
+                        self.monitors
+                            .iter()
+                            .map(|monitor| Some(monitor.output.clone()))
+                            .collect(),
+                        None,
+                    )
+                }
+            }
+            MonitorScope::Output(key) => match self
+                .monitors
+                .iter()
+                .find(|monitor| monitor.key == key)
+            {
+                Some(monitor) => (vec![Some(monitor.output.clone())], None),
+                None => (
+                    vec![None],
+                    Some(format!(
+                        "Configured output {key} is not connected; using the active output"
+                    )),
+                ),
+            },
+        }
+    }
+
+    fn recreate_anchored(&mut self, docks: bool, panels: bool) -> Task<cosmic::Action<Message>> {
+        let mut close_tasks: Vec<Task<cosmic::Action<Message>>> = Vec::new();
+        let mut open_tasks: Vec<Task<cosmic::Action<Message>>> = Vec::new();
+
+        if docks && !self.layer_docks.is_empty() {
+            for surface in std::mem::take(&mut self.layer_docks) {
+                close_tasks.push(Task::done(cosmic::Action::Surface(
+                    cosmic::surface::action::destroy_layer_shell(surface.id),
+                )));
+            }
+            open_tasks.push(self.open_dock_surfaces());
+        }
+        if panels && !self.panels.is_empty() {
+            for surface in std::mem::take(&mut self.panels) {
+                close_tasks.push(Task::done(cosmic::Action::Surface(
+                    cosmic::surface::action::destroy_layer_shell(surface.id),
+                )));
+            }
+            open_tasks.push(self.open_panel_surfaces());
+        }
+
+        if close_tasks.is_empty() {
+            Task::none()
+        } else {
+            Task::batch(close_tasks).chain(Task::batch(open_tasks))
+        }
+    }
+
+    fn open_dock_surfaces(&mut self) -> Task<cosmic::Action<Message>> {
+        if !self.layer_docks.is_empty() {
+            return Task::none();
+        }
+        let (outputs, note) = self.resolve_monitor_outputs(&self.config.dock_monitor);
+        if let Some(note) = note {
+            self.config_status = Some(note);
+        }
+
+        let mut tasks = Vec::new();
+        for output in outputs {
+            let id = Id::unique();
+            self.layer_docks.push(ManagedSurface {
+                id,
+                hidden: false,
+                size: None,
+            });
+            let action = cosmic::surface::action::app_layer_shell(
+                |_| cosmic::surface::action::LiveSettings::default(),
+                move |_| {
+                    use cosmic::cctk::sctk::shell::wlr_layer::{
+                        Anchor, KeyboardInteractivity, Layer,
+                    };
+                    use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{
+                        IcedMargin, IcedOutput, SctkLayerSurfaceSettings,
+                    };
+
+                    SctkLayerSurfaceSettings {
+                        id,
+                        layer: Layer::Top,
+                        keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                        anchor: Anchor::BOTTOM,
+                        output: output
+                            .as_ref()
+                            .map(|output| IcedOutput::Output(output.clone()))
+                            .unwrap_or(IcedOutput::Active),
+                        namespace: "my-cosmic-panel-dock".to_string(),
+                        margin: IcedMargin {
+                            bottom: 16,
+                            ..Default::default()
+                        },
+                        size: None,
+                        exclusive_zone: 0,
+                        ..Default::default()
+                    }
+                },
+                Some(Box::new(|app: &AppModel| {
+                    components::dock_layer_surface(&app.view_data()).map(cosmic::Action::App)
+                })),
+            );
+            tasks.push(Task::done(cosmic::Action::Surface(action)));
+        }
+        Task::batch(tasks)
+    }
+
+    fn open_panel_surfaces(&mut self) -> Task<cosmic::Action<Message>> {
+        if !self.panels.is_empty() {
+            return Task::none();
+        }
+        let (outputs, note) = self.resolve_monitor_outputs(&self.config.panel_monitor);
+        if let Some(note) = note {
+            self.config_status = Some(note);
+        }
+
+        let edge = self.config.panel_edge.clone();
+        let reserve_space = !self.config.panel_auto_hide;
+        let mut tasks = Vec::new();
+        for output in outputs {
+            let id = Id::unique();
+            self.panels.push(ManagedSurface {
+                id,
+                hidden: false,
+                size: None,
+            });
+            let edge = edge.clone();
+            let action = cosmic::surface::action::app_layer_shell(
+                |_| cosmic::surface::action::LiveSettings::default(),
+                move |_| {
+                    use cosmic::cctk::sctk::shell::wlr_layer::{
+                        Anchor, KeyboardInteractivity, Layer,
+                    };
+                    use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{
+                        IcedMargin, IcedOutput, SctkLayerSurfaceSettings,
+                    };
+
+                    let anchor = match edge.as_str() {
+                        "bottom" => Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                        "left" => Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM,
+                        "right" => Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM,
+                        _ => Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                    };
+
+                    SctkLayerSurfaceSettings {
+                        id,
+                        layer: Layer::Top,
+                        keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                        anchor,
+                        output: output
+                            .as_ref()
+                            .map(|output| IcedOutput::Output(output.clone()))
+                            .unwrap_or(IcedOutput::Active),
+                        namespace: "my-cosmic-panel-panel".to_string(),
+                        margin: IcedMargin::default(),
+                        size: None,
+                        exclusive_zone: if reserve_space { -1 } else { 0 },
+                        ..Default::default()
+                    }
+                },
+                Some(Box::new(|app: &AppModel| {
+                    components::panel_layer_surface(&app.view_data()).map(cosmic::Action::App)
+                })),
+            );
+            tasks.push(Task::done(cosmic::Action::Surface(action)));
+        }
+        Task::batch(tasks)
+    }
+
+    fn close_docks(&mut self) -> Task<cosmic::Action<Message>> {
+        let tasks = std::mem::take(&mut self.layer_docks)
+            .into_iter()
+            .map(|surface| {
+                Task::done(cosmic::Action::Surface(
+                    cosmic::surface::action::destroy_layer_shell(surface.id),
+                ))
+            })
+            .collect::<Vec<_>>();
+        Task::batch(tasks)
+    }
+
+    fn close_panels(&mut self) -> Task<cosmic::Action<Message>> {
+        let tasks = std::mem::take(&mut self.panels)
+            .into_iter()
+            .map(|surface| {
+                Task::done(cosmic::Action::Surface(
+                    cosmic::surface::action::destroy_layer_shell(surface.id),
+                ))
+            })
+            .collect::<Vec<_>>();
+        Task::batch(tasks)
+    }
+
+    fn reveal_surface(&mut self, id: Id) -> Option<Task<cosmic::Action<Message>>> {
+        if let Some(surface) = self
+            .layer_docks
+            .iter_mut()
+            .find(|surface| surface.id == id)
+        {
+            if self.config.auto_hide && surface.hidden {
+                surface.hidden = false;
+                let (top, right, bottom, left) = dock_margin(false, surface.size);
+                return Some(
+                    cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
+                        id, top, right, bottom, left,
+                    )
+                    .map(cosmic::Action::App),
+                );
+            }
+        }
+        if let Some(surface) = self.panels.iter_mut().find(|surface| surface.id == id) {
+            if self.config.panel_auto_hide && surface.hidden {
+                surface.hidden = false;
+                let (top, right, bottom, left) =
+                    panel_margin(&self.config.panel_edge, false, surface.size);
+                return Some(
+                    cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
+                        id, top, right, bottom, left,
+                    )
+                    .map(cosmic::Action::App),
+                );
+            }
+        }
+        None
+    }
 }
 
 impl cosmic::Application for AppModel {
@@ -176,105 +762,171 @@ impl cosmic::Application for AppModel {
     type Message = Message;
     const APP_ID: &'static str = "com.mycopixel.MyCosmicPanel";
 
-    fn core(&self) -> &cosmic::Core { &self.core }
-    fn core_mut(&mut self) -> &mut cosmic::Core { &mut self.core }
-
-    fn init(core: cosmic::Core, _flags: ()) -> (Self, Task<cosmic::Action<Message>>) {
-        let (config_handler, config) = match cosmic_config::Config::new(Self::APP_ID, Config::VERSION) {
-            Ok(context) => {
-                let config = match Config::get_entry(&context) {
-                    Ok(config) => config,
-                    Err((errors, config)) => {
-                        eprintln!("My Cosmic Panel: errors loading configuration: {errors:?}");
-                        config
-                    }
-                };
-                (Some(context), config)
-            }
-            Err(error) => {
-                eprintln!("My Cosmic Panel: could not initialize configuration: {error}");
-                (None, Config::default())
-            }
-        };
-
-        let installed_applications = crate::apps::discover_installed_applications();
-        eprintln!("My Cosmic Panel: discovered {} installed applications", installed_applications.len());
-
-        (Self {
-            core,
-            config,
-            config_handler,
-            config_status: None,
-            clock_text: current_local_time(),
-            installed_applications,
-            ..Default::default()
-        }, Task::none())
+    fn core(&self) -> &cosmic::Core {
+        &self.core
+    }
+    fn core_mut(&mut self) -> &mut cosmic::Core {
+        &mut self.core
     }
 
-    fn on_close_requested(&self, id: Id) -> Option<Message> { Some(Message::PopupClosed(id)) }
+    fn init(core: cosmic::Core, _flags: ()) -> (Self, Task<cosmic::Action<Message>>) {
+        let (config_handler, config) =
+            match cosmic_config::Config::new(Self::APP_ID, Config::VERSION) {
+                Ok(context) => {
+                    let config = match Config::get_entry(&context) {
+                        Ok(config) => config,
+                        Err((errors, config)) => {
+                            eprintln!(
+                                "My Cosmic Panel: errors loading configuration: {errors:?}"
+                            );
+                            config
+                        }
+                    };
+                    (Some(context), config)
+                }
+                Err(error) => {
+                    eprintln!("My Cosmic Panel: could not initialize configuration: {error}");
+                    (None, Config::default())
+                }
+            };
+
+        let installed_applications = crate::apps::discover_installed_applications();
+        eprintln!(
+            "My Cosmic Panel: discovered {} installed applications",
+            installed_applications.len()
+        );
+
+        (
+            Self {
+                core,
+                config,
+                config_handler,
+                config_status: None,
+                clock_text: current_local_time(),
+                installed_applications,
+                system_status: SystemStatus::read(),
+                ..Default::default()
+            },
+            Task::none(),
+        )
+    }
+
+    fn on_close_requested(&self, id: Id) -> Option<Message> {
+        Some(Message::PopupClosed(id))
+    }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Self::Message> {
         cosmic::iced::Subscription::batch([
             cosmic::iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            event::listen_with(map_dock_window_event),
-            event::listen_with(map_dock_pointer_event),
+            event::listen_with(map_window_event),
+            event::listen_with(map_surface_pointer_event),
+            event::listen_with(map_keyboard_event),
+            event::listen_with(map_wayland_output_event),
+            wayland::subscription().map(Message::WaylandUpdate),
         ])
     }
 
     fn view(&self) -> Element<'_, Message> {
-        self.core.applet.icon_button("view-grid-symbolic")
+        self.core
+            .applet
+            .icon_button("view-grid-symbolic")
             .on_press(Message::TogglePopup)
             .into()
     }
 
     fn view_window(&self, id: Id) -> Element<'_, Message> {
         if self.dock_window == Some(id) {
-            return crate::components::dock_window(&self.config, &self.clock_text, &self.installed_applications);
+            return components::dock_window(&self.view_data());
         }
         let style = Style::from_id(&self.config.style);
         let mode = Mode::from_id(&self.config.mode);
-        let styles = widget::row(vec![])
-            .push(if style == Style::Cosmic {
-                widget::button::suggested("✓ COSMIC").on_press(Message::SelectStyle(Style::Cosmic))
+        let edge = Edge::from_id(&self.config.panel_edge);
+        let dock_monitor = MonitorScope::from_id(&self.config.dock_monitor);
+        let panel_monitor = MonitorScope::from_id(&self.config.panel_monitor);
+        let monitor_choices = || {
+            let mut choices = vec![MonitorScope::Active, MonitorScope::All];
+            for monitor in &self.monitors {
+                choices.push(MonitorScope::Output(monitor.key.clone()));
+            }
+            choices
+        };
+
+        let mut styles = widget::row(vec![]).spacing(4);
+        for value in Style::ALL {
+            styles = styles.push(if style == value {
+                widget::button::suggested(format!("✓ {}", value.label()))
+                    .on_press(Message::SelectStyle(value))
             } else {
-                widget::button::text("COSMIC").on_press(Message::SelectStyle(Style::Cosmic))
-            })
-            .push(if style == Style::Macos {
-                widget::button::suggested("✓ macOS").on_press(Message::SelectStyle(Style::Macos))
+                widget::button::text(value.label()).on_press(Message::SelectStyle(value))
+            });
+        }
+
+        let mut modes = widget::row(vec![]).spacing(4);
+        for value in Mode::ALL {
+            modes = modes.push(if mode == value {
+                widget::button::suggested(format!("✓ {}", value.label()))
+                    .on_press(Message::SelectMode(value))
             } else {
-                widget::button::text("macOS").on_press(Message::SelectStyle(Style::Macos))
-            })
-            .push(if style == Style::Windows {
-                widget::button::suggested("✓ Windows").on_press(Message::SelectStyle(Style::Windows))
+                widget::button::text(value.label()).on_press(Message::SelectMode(value))
+            });
+        }
+
+        let mut edges = widget::row(vec![]).spacing(4);
+        for value in Edge::ALL {
+            edges = edges.push(if edge == value {
+                widget::button::suggested(format!("✓ {}", value.label()))
+                    .on_press(Message::SelectPanelEdge(value))
             } else {
-                widget::button::text("Windows").on_press(Message::SelectStyle(Style::Windows))
-            })
-            .push(if style == Style::Gnome {
-                widget::button::suggested("✓ GNOME").on_press(Message::SelectStyle(Style::Gnome))
+                widget::button::text(value.label()).on_press(Message::SelectPanelEdge(value))
+            });
+        }
+
+        let monitor_label = |scope: &MonitorScope| match scope {
+            MonitorScope::Output(key) => self
+                .monitors
+                .iter()
+                .find(|monitor| &monitor.key == key)
+                .map(|monitor| monitor.label.clone())
+                .unwrap_or_else(|| key.clone()),
+            _ => scope.label(),
+        };
+
+        let mut dock_monitors = widget::row(vec![]).spacing(4);
+        for value in monitor_choices() {
+            let selected = dock_monitor == value;
+            let label = monitor_label(&value);
+            let label = if selected { format!("✓ {label}") } else { label };
+            let button = if selected {
+                widget::button::suggested(label)
             } else {
-                widget::button::text("GNOME").on_press(Message::SelectStyle(Style::Gnome))
-            })
-            .spacing(4);
-        let modes = widget::row(vec![])
-            .push(if mode == Mode::Hybrid {
-                widget::button::suggested("✓ Hybrid").on_press(Message::SelectMode(Mode::Hybrid))
+                widget::button::text(label)
+            };
+            dock_monitors = dock_monitors.push(
+                button.on_press(Message::SelectDockMonitor(value.clone())),
+            );
+        }
+
+        let mut panel_monitors = widget::row(vec![]).spacing(4);
+        for value in monitor_choices() {
+            let selected = panel_monitor == value;
+            let label = monitor_label(&value);
+            let label = if selected { format!("✓ {label}") } else { label };
+            let button = if selected {
+                widget::button::suggested(label)
             } else {
-                widget::button::text("Hybrid").on_press(Message::SelectMode(Mode::Hybrid))
-            })
-            .push(if mode == Mode::Dock {
-                widget::button::suggested("✓ Dock").on_press(Message::SelectMode(Mode::Dock))
-            } else {
-                widget::button::text("Dock").on_press(Message::SelectMode(Mode::Dock))
-            })
-            .push(if mode == Mode::Panel {
-                widget::button::suggested("✓ Panel").on_press(Message::SelectMode(Mode::Panel))
-            } else {
-                widget::button::text("Panel").on_press(Message::SelectMode(Mode::Panel))
-            })
-            .spacing(4);
+                widget::button::text(label)
+            };
+            panel_monitors = panel_monitors.push(
+                button.on_press(Message::SelectPanelMonitor(value.clone())),
+            );
+        }
+
         let mut content = widget::column(vec![])
             .push(widget::text("MY COSMIC PANEL").size(17))
-            .push(widget::text(format!("{} layout · {} appearance", mode.label(), style.label())).size(11))
+            .push(
+                widget::text(format!("{} layout · {} appearance", mode.label(), style.label()))
+                    .size(11),
+            )
             .push(widget::divider::horizontal::default())
             .push(widget::text("VISUAL STYLE").size(12))
             .push(styles)
@@ -284,24 +936,67 @@ impl cosmic::Application for AppModel {
             .push(modes)
             .push(widget::text(format!("Selected: {}", mode.label())).size(11))
             .push(widget::divider::horizontal::default())
-            .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
-            .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
-            .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
-            .push(widget::settings::item("Dock auto-hide", widget::toggler(self.config.auto_hide).on_toggle(Message::ToggleAutoHide)))
-            .push(if self.layer_dock.is_some() {
-                widget::button::text("Close anchored dock").on_press(Message::CloseLayerDock)
+            .push(widget::text("PANEL EDGE / POSITION").size(12))
+            .push(edges)
+            .push(widget::text(format!("Selected edge: {}", edge.label())).size(11))
+            .push(widget::text("DOCK MONITOR").size(12))
+            .push(dock_monitors)
+            .push(widget::text("PANEL MONITOR").size(12))
+            .push(panel_monitors)
+            .push(widget::divider::horizontal::default())
+            .push(widget::settings::item(
+                "Clock",
+                widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock),
+            ))
+            .push(widget::settings::item(
+                "Workspace switcher",
+                widget::toggler(self.config.show_workspaces)
+                    .on_toggle(Message::ToggleWorkspaces),
+            ))
+            .push(widget::settings::item(
+                "Compact icons",
+                widget::toggler(self.config.compact_icons)
+                    .on_toggle(Message::ToggleCompactIcons),
+            ))
+            .push(widget::settings::item(
+                "Dock auto-hide",
+                widget::toggler(self.config.auto_hide).on_toggle(Message::ToggleAutoHide),
+            ))
+            .push(widget::settings::item(
+                "Panel auto-hide",
+                widget::toggler(self.config.panel_auto_hide)
+                    .on_toggle(Message::TogglePanelAutoHide),
+            ))
+            .push(widget::settings::item(
+                "Running-app indicators",
+                widget::toggler(self.config.show_running_indicators)
+                    .on_toggle(Message::ToggleRunningIndicators),
+            ))
+            .push(if !self.layer_docks.is_empty() {
+                widget::button::text(format!(
+                    "Close anchored dock ({} surface(s))",
+                    self.layer_docks.len()
+                ))
+                .on_press(Message::CloseLayerDock)
             } else {
-                widget::button::text("Open anchored dock (Wayland)").on_press(Message::OpenLayerDock)
+                widget::button::text("Open anchored dock (Wayland)")
+                    .on_press(Message::OpenLayerDock)
+            })
+            .push(if !self.panels.is_empty() {
+                widget::button::text(format!(
+                    "Close anchored panel ({} surface(s))",
+                    self.panels.len()
+                ))
+                .on_press(Message::ClosePanel)
+            } else {
+                widget::button::text("Open anchored panel (Wayland)")
+                    .on_press(Message::OpenPanel)
             })
             .push({
                 let dock_control: Element<'_, Message> = if self.dock_window.is_some() {
-                    widget::button::text("Close independent dock")
-                        .on_press(Message::CloseDock)
-                        .into()
+                    widget::button::text("Close independent dock").on_press(Message::CloseDock).into()
                 } else {
-                    widget::button::text("Open independent dock")
-                        .on_press(Message::OpenDock)
-                        .into()
+                    widget::button::text("Open independent dock").on_press(Message::OpenDock).into()
                 };
                 dock_control
             })
@@ -320,17 +1015,28 @@ impl cosmic::Application for AppModel {
         for application in self.installed_applications.iter().filter(|application| {
             search_query.is_empty()
                 || application.name.to_lowercase().contains(&search_query)
-                || application.desktop_file.file_name()
+                || application
+                    .desktop_file
+                    .file_name()
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.to_lowercase().contains(&search_query))
         }) {
             let path = application.desktop_file.to_string_lossy().into_owned();
             let pinned = self.config.favorites.contains(&path);
-            let launch = widget::button::text(application.name.clone())
+            let running = self
+                .windows
+                .iter()
+                .any(|window| application.matches_app_id(&window.app_id));
+            let launch_label = if running {
+                format!("{} · running", application.name)
+            } else {
+                application.name.clone()
+            };
+            let launch = widget::button::text(launch_label)
                 .on_press(Message::LaunchApplication(application.desktop_file.clone()));
             let favorite_label = if pinned { "★ Pinned" } else { "＋ Pin" };
-            let favorite = widget::button::text(favorite_label)
-                .on_press(Message::ToggleFavorite(path));
+            let favorite =
+                widget::button::text(favorite_label).on_press(Message::ToggleFavorite(path));
             application_rows = application_rows.push(
                 widget::row(vec![])
                     .push(widget::icon::icon(application.icon.clone()).size(20))
@@ -343,28 +1049,43 @@ impl cosmic::Application for AppModel {
         if matching_count == 0 {
             application_rows = application_rows.push(widget::text("No matching applications").size(11));
         }
-        let unavailable_favorites = self.config.favorites.iter().filter(|favorite| {
-            !self.installed_applications.iter().any(|application| {
-                application.desktop_file.to_string_lossy() == favorite.as_str()
+        let unavailable_favorites = self
+            .config
+            .favorites
+            .iter()
+            .filter(|favorite| {
+                !self.installed_applications.iter().any(|application| {
+                    application.desktop_file.to_string_lossy() == favorite.as_str()
+                })
             })
-        }).count();
+            .count();
         let mut pinned_rows = widget::column(vec![]).spacing(2);
         for (index, favorite) in self.config.favorites.iter().enumerate() {
-            let application = self.installed_applications.iter()
-                .find(|application| application.desktop_file.to_string_lossy() == favorite.as_str());
+            let application = self.installed_applications.iter().find(|application| {
+                application.desktop_file.to_string_lossy() == favorite.as_str()
+            });
             let name = application
                 .map(|application| application.name.clone())
-                .unwrap_or_else(|| std::path::Path::new(favorite).file_stem()
-                    .and_then(|value| value.to_str()).unwrap_or("Unknown application").to_string());
+                .unwrap_or_else(|| {
+                    std::path::Path::new(favorite)
+                        .file_stem()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("Unknown application")
+                        .to_string()
+                });
             let up_button = if index == 0 {
                 widget::button::text("↑").padding([2, 6])
             } else {
-                widget::button::text("↑").on_press(Message::MoveFavoriteUp(favorite.clone())).padding([2, 6])
+                widget::button::text("↑")
+                    .on_press(Message::MoveFavoriteUp(favorite.clone()))
+                    .padding([2, 6])
             };
             let down_button = if index + 1 == self.config.favorites.len() {
                 widget::button::text("↓").padding([2, 6])
             } else {
-                widget::button::text("↓").on_press(Message::MoveFavoriteDown(favorite.clone())).padding([2, 6])
+                widget::button::text("↓")
+                    .on_press(Message::MoveFavoriteDown(favorite.clone()))
+                    .padding([2, 6])
             };
             let mut row = widget::row(vec![]);
             if let Some(application) = application {
@@ -384,8 +1105,16 @@ impl cosmic::Application for AppModel {
                 )
                 .push(up_button)
                 .push(down_button)
-                .push(widget::button::text("Top").on_press(Message::MoveFavoriteToTop(favorite.clone())).padding([2, 5]))
-                .push(widget::button::text("Bottom").on_press(Message::MoveFavoriteToBottom(favorite.clone())).padding([2, 5]));
+                .push(
+                    widget::button::text("Top")
+                        .on_press(Message::MoveFavoriteToTop(favorite.clone()))
+                        .padding([2, 5]),
+                )
+                .push(
+                    widget::button::text("Bottom")
+                        .on_press(Message::MoveFavoriteToBottom(favorite.clone()))
+                        .padding([2, 5]),
+                );
             if index == 0 {
                 row = row.push(widget::text("First").size(9));
             }
@@ -404,40 +1133,143 @@ impl cosmic::Application for AppModel {
             } else {
                 widget::button::text("All pinned applications are available")
             })
-            .push(widget::text(format!(
-                "{} applications · {} pinned",
-                self.installed_applications.len(),
-                self.config.favorites.len()
-            )).size(10))
+            .push(
+                widget::text(format!(
+                    "{} applications · {} pinned",
+                    self.installed_applications.len(),
+                    self.config.favorites.len()
+                ))
+                .size(10),
+            )
             .push(
                 widget::row(vec![])
-                    .push(widget::text_input("Search installed applications", &self.application_search)
-                        .on_input(Message::SearchApplications))
+                    .push(
+                        widget::text_input("Search installed applications", &self.application_search)
+                            .on_input(Message::SearchApplications),
+                    )
                     .push(if self.application_search.is_empty() {
                         widget::button::text("Clear")
                     } else {
-                        widget::button::text("Clear").on_press(Message::SearchApplications(String::new()))
+                        widget::button::text("Clear")
+                            .on_press(Message::SearchApplications(String::new()))
                     })
                     .spacing(6),
             )
-            .push(widget::text(format!(
-                "Showing {} of {} installed applications",
-                matching_count,
-                self.installed_applications.len()
-            )).size(10))
-            .push(widget::scrollable(application_rows).height(Length::Fixed(180.0)))
+            .push(
+                widget::text(format!(
+                    "Showing {} of {} installed applications",
+                    matching_count,
+                    self.installed_applications.len()
+                ))
+                .size(10),
+            )
+            .push(widget::scrollable(application_rows).height(Length::Fixed(160.0)))
             .push(widget::divider::horizontal::default())
-            .push(panel_preview(&self.config, &self.clock_text, &self.installed_applications));
+            .push(widget::text(format!("RUNNING WINDOWS ({})", self.windows.len())).size(12));
+
+        if self.windows.is_empty() {
+            content = content.push(
+                widget::text(if !self.wayland_connected {
+                    "Window tracking is not connected".to_string()
+                } else if !self.window_tracking {
+                    "This compositor does not expose the required window-tracking protocol"
+                        .to_string()
+                } else {
+                    "No running windows reported by the compositor".to_string()
+                })
+                .size(10),
+            );
+        } else {
+            let mut window_rows = widget::column(vec![]).spacing(2);
+            for window_info in &self.windows {
+                let title = if window_info.title.trim().is_empty() {
+                    if window_info.app_id.trim().is_empty() {
+                        "Untitled window".to_string()
+                    } else {
+                        window_info.app_id.clone()
+                    }
+                } else {
+                    window_info.title.clone()
+                };
+                let marker = match (window_info.active, window_info.minimized) {
+                    (true, _) => "●",
+                    (false, true) => "▁",
+                    (false, false) => "○",
+                };
+                let mut row = widget::row(vec![])
+                    .push(widget::text(marker).size(11));
+                row = if self.window_activate {
+                    row.push(
+                        widget::button::text(title)
+                            .on_press(Message::ActivateWindow(window_info.id)),
+                    )
+                } else {
+                    row.push(widget::text(title).size(11))
+                };
+                if self.window_close {
+                    row = row.push(
+                        widget::button::text("Close")
+                            .on_press(Message::CloseWindow(window_info.id)),
+                    );
+                }
+                window_rows = window_rows.push(row.spacing(4));
+            }
+            content = content.push(widget::scrollable(window_rows).height(Length::Fixed(110.0)));
+        }
+        if self.wayland_connected && (!self.window_activate || !self.window_close) {
+            content = content.push(
+                widget::text("Some window controls are unavailable because the compositor does not advertise them.")
+                    .size(10),
+            );
+        }
+
+        let tracking_line = if self.wayland_connected {
+            let output_labels = self
+                .monitors
+                .iter()
+                .map(|monitor| monitor.label.clone())
+                .collect::<Vec<_>>();
+            format!(
+                "Compositor integration: connected · windows {} · workspace control {} · {} output(s){}",
+                if self.window_tracking {
+                    format!("tracked ({})", self.windows.len())
+                } else {
+                    "unavailable".to_string()
+                },
+                if self.workspace_control {
+                    format!("available ({})", self.workspaces.len())
+                } else {
+                    "unavailable".to_string()
+                },
+                self.monitors.len(),
+                if output_labels.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", output_labels.join(", "))
+                }
+            )
+        } else {
+            self.wayland_note
+                .clone()
+                .unwrap_or_else(|| "Window tracking: starting…".to_string())
+        };
+        content = content
+            .push(widget::text(tracking_line).size(10))
+            .push(widget::divider::horizontal::default())
+            .push(panel_preview(&self.view_data()));
 
         if let Some(status) = &self.config_status {
             content = content.push(widget::text(status.clone()).size(10));
         }
 
         content = content
-            .push(widget::text(format!(
-                "Detected {} installed applications. Select an icon to launch it; running-app tracking is not connected yet.",
-                self.installed_applications.len()
-            )).size(10))
+            .push(
+                widget::text(format!(
+                    "Detected {} installed applications. Shortcuts: Esc closes this popup, F1 toggles it, Ctrl+R refreshes apps, Ctrl+1-9 switches workspaces.",
+                    self.installed_applications.len()
+                ))
+                .size(10),
+            )
             .spacing(10);
         self.core.applet.popup_container(content).into()
     }
@@ -447,10 +1279,15 @@ impl cosmic::Application for AppModel {
             &message,
             Message::SelectStyle(_)
                 | Message::SelectMode(_)
+                | Message::SelectPanelEdge(_)
+                | Message::SelectDockMonitor(_)
+                | Message::SelectPanelMonitor(_)
                 | Message::ToggleClock(_)
                 | Message::ToggleWorkspaces(_)
                 | Message::ToggleCompactIcons(_)
                 | Message::ToggleAutoHide(_)
+                | Message::TogglePanelAutoHide(_)
+                | Message::ToggleRunningIndicators(_)
                 | Message::ToggleFavorite(_)
                 | Message::MoveFavoriteUp(_)
                 | Message::MoveFavoriteDown(_)
@@ -468,24 +1305,110 @@ impl cosmic::Application for AppModel {
                 } else {
                     let id = Id::unique();
                     self.popup = Some(id);
-                    let mut settings = self.core.applet.get_popup_settings(self.core.main_window_id().unwrap(), id, None, None, None);
-                    settings.positioner.size_limits = Limits::NONE.min_width(320.0).max_width(480.0).min_height(240.0).max_height(560.0);
-                    cosmic::iced::platform_specific::shell::wayland::commands::popup::get_popup(settings)
+                    let mut settings = self.core.applet.get_popup_settings(
+                        self.core.main_window_id().unwrap(),
+                        id,
+                        None,
+                        None,
+                        None,
+                    );
+                    settings.positioner.size_limits = Limits::NONE
+                        .min_width(360.0)
+                        .max_width(520.0)
+                        .min_height(240.0)
+                        .max_height(720.0);
+                    cosmic::iced::platform_specific::shell::wayland::commands::popup::get_popup(
+                        settings,
+                    )
                 };
             }
-            Message::PopupClosed(id) => if self.popup == Some(id) { self.popup = None; },
+            Message::PopupClosed(id) => {
+                if self.popup == Some(id) {
+                    self.popup = None;
+                }
+            }
+            Message::DismissPopup => {
+                if let Some(id) = self.popup.take() {
+                    return cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(id);
+                }
+            }
             Message::SelectStyle(value) => self.config.style = value.id().into(),
             Message::SelectMode(value) => self.config.mode = value.id().into(),
+            Message::SelectPanelEdge(value) => {
+                self.config.panel_edge = value.id().into();
+                follow_up_task = self.recreate_anchored(false, true);
+                if self.panels.is_empty() {
+                    self.config_status =
+                        Some("Panel edge saved; open the anchored panel to use it".to_string());
+                } else {
+                    self.config_status = Some("Panel edge applied to anchored panels".to_string());
+                }
+            }
+            Message::SelectDockMonitor(value) => {
+                self.config.dock_monitor = value.id().into();
+                follow_up_task = self.recreate_anchored(true, false);
+                if self.layer_docks.is_empty() {
+                    self.config_status =
+                        Some("Dock monitor saved; open the anchored dock to use it".to_string());
+                } else {
+                    self.config_status = Some("Dock monitor applied to anchored docks".to_string());
+                }
+            }
+            Message::SelectPanelMonitor(value) => {
+                self.config.panel_monitor = value.id().into();
+                follow_up_task = self.recreate_anchored(false, true);
+                if self.panels.is_empty() {
+                    self.config_status =
+                        Some("Panel monitor saved; open the anchored panel to use it".to_string());
+                } else {
+                    self.config_status =
+                        Some("Panel monitor applied to anchored panels".to_string());
+                }
+            }
             Message::ToggleClock(value) => self.config.show_clock = value,
             Message::ToggleWorkspaces(value) => self.config.show_workspaces = value,
             Message::ToggleCompactIcons(value) => self.config.compact_icons = value,
+            Message::ToggleRunningIndicators(value) => self.config.show_running_indicators = value,
             Message::ToggleAutoHide(value) => {
                 self.config.auto_hide = value;
-                if !value {
-                    if let Some(id) = self.layer_dock {
-                        self.dock_hidden = false;
-                        follow_up_task = cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, 16, 0).map(cosmic::Action::App);
-                    }
+                let mut tasks = Vec::new();
+                for surface in &mut self.layer_docks {
+                    surface.hidden = false;
+                    let (top, right, bottom, left) = dock_margin(false, surface.size);
+                    tasks.push(
+                        cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
+                            surface.id, top, right, bottom, left,
+                        )
+                        .map(cosmic::Action::App),
+                    );
+                }
+                if !tasks.is_empty() {
+                    follow_up_task = Task::batch(tasks);
+                }
+            }
+            Message::TogglePanelAutoHide(value) => {
+                self.config.panel_auto_hide = value;
+                let edge = self.config.panel_edge.clone();
+                let mut tasks = Vec::new();
+                for surface in &mut self.panels {
+                    surface.hidden = false;
+                    let (top, right, bottom, left) = panel_margin(&edge, false, surface.size);
+                    tasks.push(
+                        cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
+                            surface.id, top, right, bottom, left,
+                        )
+                        .map(cosmic::Action::App),
+                    );
+                    tasks.push(
+                        cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_exclusive_zone(
+                            surface.id,
+                            if value { 0 } else { -1 },
+                        )
+                        .map(cosmic::Action::App),
+                    );
+                }
+                if !tasks.is_empty() {
+                    follow_up_task = Task::batch(tasks);
                 }
             }
             Message::ToggleFavorite(path) => {
@@ -496,27 +1419,33 @@ impl cosmic::Application for AppModel {
                 }
             }
             Message::MoveFavoriteUp(path) => {
-                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
-                    if index > 0 {
-                        self.config.favorites.swap(index, index - 1);
-                    }
+                if let Some(index) =
+                    self.config.favorites.iter().position(|favorite| favorite == &path)
+                    && index > 0
+                {
+                    self.config.favorites.swap(index, index - 1);
                 }
             }
             Message::MoveFavoriteDown(path) => {
-                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
-                    if index + 1 < self.config.favorites.len() {
-                        self.config.favorites.swap(index, index + 1);
-                    }
+                if let Some(index) =
+                    self.config.favorites.iter().position(|favorite| favorite == &path)
+                    && index + 1 < self.config.favorites.len()
+                {
+                    self.config.favorites.swap(index, index + 1);
                 }
             }
             Message::MoveFavoriteToTop(path) => {
-                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
+                if let Some(index) =
+                    self.config.favorites.iter().position(|favorite| favorite == &path)
+                {
                     let favorite = self.config.favorites.remove(index);
                     self.config.favorites.insert(0, favorite);
                 }
             }
             Message::MoveFavoriteToBottom(path) => {
-                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
+                if let Some(index) =
+                    self.config.favorites.iter().position(|favorite| favorite == &path)
+                {
                     let favorite = self.config.favorites.remove(index);
                     self.config.favorites.push(favorite);
                 }
@@ -540,50 +1469,16 @@ impl cosmic::Application for AppModel {
                 self.config_status = Some(format!("Removed {removed} unavailable favorite(s)"));
             }
             Message::OpenLayerDock => {
-                if self.layer_dock.is_none() {
-                    self.dock_hidden = false;
-                    let id = Id::unique();
-                    self.layer_dock = Some(id);
-                    let action = cosmic::surface::action::app_layer_shell(
-                        |_| cosmic::surface::action::LiveSettings::default(),
-                        move |_| {
-                            use cosmic::cctk::sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
-                            use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{IcedMargin, IcedOutput, SctkLayerSurfaceSettings};
-
-                            SctkLayerSurfaceSettings {
-                                id,
-                                layer: Layer::Top,
-                                keyboard_interactivity: KeyboardInteractivity::None,
-                                anchor: Anchor::BOTTOM,
-                                output: IcedOutput::Active,
-                                namespace: "my-cosmic-panel-dock".to_string(),
-                                // Keep the dock slightly above the bottom edge.
-                                margin: IcedMargin {
-                                    bottom: 16,
-                                    ..Default::default()
-                                },
-                                size: None,
-                                exclusive_zone: 0,
-                                ..Default::default()
-                            }
-                        },
-                        Some(Box::new(|app: &AppModel| {
-                            crate::components::dock_layer_surface(
-                                &app.config,
-                                &app.clock_text,
-                                &app.installed_applications,
-                            ).map(cosmic::Action::App)
-                        })),
-                    );
-                    return Task::done(cosmic::Action::Surface(action));
-                }
+                return self.open_dock_surfaces();
             }
             Message::CloseLayerDock => {
-                self.dock_hidden = false;
-                if let Some(id) = self.layer_dock.take() {
-                    let action = cosmic::surface::action::destroy_layer_shell(id);
-                    return Task::done(cosmic::Action::Surface(action));
-                }
+                return self.close_docks();
+            }
+            Message::OpenPanel => {
+                return self.open_panel_surfaces();
+            }
+            Message::ClosePanel => {
+                return self.close_panels();
             }
             Message::OpenDock => {
                 if self.dock_window.is_none() {
@@ -607,26 +1502,187 @@ impl cosmic::Application for AppModel {
                 if self.dock_window == Some(id) {
                     self.dock_window = None;
                 }
+                self.layer_docks.retain(|surface| surface.id != id);
+                self.panels.retain(|surface| surface.id != id);
             }
             Message::CloseDock => {
                 if let Some(id) = self.dock_window {
                     return window::close(id);
                 }
             }
-            Message::DockPointerEntered(id) => {
-                if self.layer_dock == Some(id) && self.config.auto_hide && self.dock_hidden {
-                    self.dock_hidden = false;
-                    return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, 16, 0).map(cosmic::Action::App);
+            Message::SurfacePointerEntered(id) | Message::SurfaceTouched(id) => {
+                if let Some(task) = self.reveal_surface(id) {
+                    return task;
                 }
             }
-            Message::DockPointerLeft(id) => {
-                if self.layer_dock == Some(id) && self.config.auto_hide && !self.dock_hidden {
-                    self.dock_hidden = true;
-                    // Leave a small visible strip to let the pointer reveal the dock.
-                    return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(id, 0, 0, -72, 0).map(cosmic::Action::App);
+            Message::SurfaceResized(id, size) => {
+                if let Some(surface) = self
+                    .layer_docks
+                    .iter_mut()
+                    .chain(self.panels.iter_mut())
+                    .find(|surface| surface.id == id)
+                {
+                    surface.size = Some(size);
                 }
             }
+            Message::SurfacePointerLeft(id) => {
+                if let Some(surface) = self
+                    .layer_docks
+                    .iter_mut()
+                    .find(|surface| surface.id == id)
+                {
+                    if self.config.auto_hide && !surface.hidden {
+                        surface.hidden = true;
+                        let (top, right, bottom, left) = dock_margin(true, surface.size);
+                        return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
+                            id, top, right, bottom, left,
+                        )
+                        .map(cosmic::Action::App);
+                    }
+                } else if let Some(surface) =
+                    self.panels.iter_mut().find(|surface| surface.id == id)
+                {
+                    if self.config.panel_auto_hide && !surface.hidden {
+                        surface.hidden = true;
+                        let (top, right, bottom, left) =
+                            panel_margin(&self.config.panel_edge, true, surface.size);
+                        return cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::set_margin(
+                            id, top, right, bottom, left,
+                        )
+                        .map(cosmic::Action::App);
+                    }
+                }
+            }
+            Message::OutputCreated(output, info) => {
+                let (key, changed) = self.upsert_monitor(output, info);
+                if changed {
+                    let dock_affected = Self::scope_uses_output(
+                        &MonitorScope::from_id(&self.config.dock_monitor),
+                        &key,
+                    );
+                    let panel_affected = Self::scope_uses_output(
+                        &MonitorScope::from_id(&self.config.panel_monitor),
+                        &key,
+                    );
+                    follow_up_task = self.recreate_anchored(
+                        dock_affected && !self.layer_docks.is_empty(),
+                        panel_affected && !self.panels.is_empty(),
+                    );
+                }
+            }
+            Message::OutputUpdated(output, info) => {
+                let (key, changed) = self.upsert_monitor(output, Some(info));
+                if changed {
+                    let dock_affected = Self::scope_uses_output(
+                        &MonitorScope::from_id(&self.config.dock_monitor),
+                        &key,
+                    );
+                    let panel_affected = Self::scope_uses_output(
+                        &MonitorScope::from_id(&self.config.panel_monitor),
+                        &key,
+                    );
+                    follow_up_task = self.recreate_anchored(
+                        dock_affected && !self.layer_docks.is_empty(),
+                        panel_affected && !self.panels.is_empty(),
+                    );
+                }
+            }
+            Message::OutputRemoved(output) => {
+                if let Some(key) = self.remove_monitor(&output) {
+                    let dock_affected = Self::scope_uses_output(
+                        &MonitorScope::from_id(&self.config.dock_monitor),
+                        &key,
+                    );
+                    let panel_affected = Self::scope_uses_output(
+                        &MonitorScope::from_id(&self.config.panel_monitor),
+                        &key,
+                    );
+                    follow_up_task = self.recreate_anchored(
+                        dock_affected && !self.layer_docks.is_empty(),
+                        panel_affected && !self.panels.is_empty(),
+                    );
+                }
+            }
+            Message::ActivateWindow(id) => {
+                self.send_wayland_request(WaylandRequest::ActivateWindow(id));
+                self.config_status = Some("Window activation requested".to_string());
+            }
+            Message::CloseWindow(id) => {
+                self.send_wayland_request(WaylandRequest::CloseWindow(id));
+                self.config_status = Some("Window close requested".to_string());
+            }
+            Message::ActivateWorkspace(id) => {
+                self.send_wayland_request(WaylandRequest::ActivateWorkspace(id));
+                self.config_status = Some("Workspace activation requested".to_string());
+            }
+            Message::ActivateWorkspaceByIndex(index) => {
+                let target = self
+                    .workspaces
+                    .get(index.saturating_sub(1))
+                    .map(|workspace| (workspace.id, workspace.name.clone(), workspace.can_activate));
+                match target {
+                    Some((id, name, true)) => {
+                        self.send_wayland_request(WaylandRequest::ActivateWorkspace(id));
+                        self.config_status =
+                            Some(format!("Workspace activation requested: {name}"));
+                    }
+                    Some((_, name, false)) => {
+                        self.config_status =
+                            Some(format!("Workspace {name} does not support activation"));
+                    }
+                    None => {
+                        self.config_status =
+                            Some("Requested workspace is not available".to_string());
+                    }
+                }
+            }
+            Message::WaylandUpdate(update) => match update {
+                WaylandUpdate::Init(sender) => {
+                    self.wayland_tx = Some(sender);
+                    self.wayland_connected = true;
+                    self.wayland_note = None;
+                }
+                WaylandUpdate::Unavailable(note) => {
+                    self.wayland_connected = false;
+                    self.wayland_tx = None;
+                    self.wayland_note = Some(note);
+                }
+                WaylandUpdate::Snapshot(snapshot) => {
+                    self.wayland_connected = true;
+                    self.wayland_note = None;
+                    self.windows = snapshot.windows;
+                    self.workspaces = snapshot.workspaces;
+                    self.window_tracking = snapshot.window_tracking;
+                    self.window_activate = snapshot.window_activate;
+                    self.window_close = snapshot.window_close;
+                    self.workspace_control = snapshot.workspace_control;
+                }
+                WaylandUpdate::Finished => {
+                    self.wayland_connected = false;
+                    self.wayland_tx = None;
+                    if self.wayland_note.is_none() {
+                        self.wayland_note =
+                            Some("Window tracking connection stopped".to_string());
+                    }
+                }
+            },
             Message::LaunchApplication(desktop_file) => {
+                if let Some((application_name, window_id)) = self
+                    .installed_applications
+                    .iter()
+                    .find(|application| application.desktop_file == desktop_file)
+                    .and_then(|application| {
+                        self.windows
+                            .iter()
+                            .find(|window| application.matches_app_id(&window.app_id))
+                            .map(|window| (application.name.clone(), window.id))
+                    })
+                {
+                    self.send_wayland_request(WaylandRequest::ActivateWindow(window_id));
+                    self.config_status =
+                        Some(format!("Focused running application: {application_name}"));
+                    return follow_up_task;
+                }
                 match std::process::Command::new("gio")
                     .arg("launch")
                     .arg(&desktop_file)
@@ -635,7 +1691,8 @@ impl cosmic::Application for AppModel {
                     Ok(_) => self.config_status = Some("Application launch requested".to_string()),
                     Err(error) => {
                         eprintln!("My Cosmic Panel: could not launch {:?}: {error}", desktop_file);
-                        self.config_status = Some(format!("Could not launch application: {error}"));
+                        self.config_status =
+                            Some(format!("Could not launch application: {error}"));
                     }
                 }
             }
@@ -644,24 +1701,72 @@ impl cosmic::Application for AppModel {
                 if self.clock_text != now {
                     self.clock_text = now;
                 }
+                self.tick_count = self.tick_count.wrapping_add(1);
+                if self.tick_count % 5 == 0 {
+                    self.system_status = SystemStatus::read();
+                }
             }
         }
 
         if should_save {
-            self.config_status = Some(match self.config_handler.as_ref() {
-                Some(handler) => match self.config.write_entry(handler) {
-                    Ok(()) => "Settings saved".to_string(),
-                    Err(error) => {
-                        eprintln!("My Cosmic Panel: could not save configuration: {error}");
-                        format!("Could not save settings: {error}")
-                    }
-                },
-                None => "Settings changed, but COSMIC configuration is unavailable".to_string(),
-            });
+            self.persist_config();
         }
 
         follow_up_task
     }
 
-    fn style(&self) -> Option<cosmic::iced::theme::Style> { Some(cosmic::applet::style()) }
+    fn style(&self) -> Option<cosmic::iced::theme::Style> {
+        Some(cosmic::applet::style())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_margins_follow_configured_edge() {
+        let size = Some(cosmic::iced::Size::new(120.0, 48.0));
+        assert_eq!(panel_margin("top", false, size), (0, 0, 0, 0));
+        assert_eq!(panel_margin("top", true, size), (-44, 0, 0, 0));
+        assert_eq!(panel_margin("bottom", true, size), (0, 0, -44, 0));
+        assert_eq!(panel_margin("left", true, size), (0, 0, 0, -116));
+        assert_eq!(panel_margin("right", true, size), (0, -116, 0, 0));
+        assert_eq!(
+            panel_margin("top", false, None),
+            (0, 0, 0, 0),
+            "visible panels have no margin even before their size is known"
+        );
+    }
+
+    #[test]
+    fn hidden_dock_and_panel_leave_a_trigger_strip() {
+        let dock_size = Some(cosmic::iced::Size::new(400.0, 80.0));
+        assert_eq!(dock_margin(false, dock_size), (0, 0, 16, 0));
+        assert_eq!(dock_margin(true, dock_size), (0, 0, -76, 0));
+        let panel_size = Some(cosmic::iced::Size::new(500.0, 52.0));
+        let (top, right, bottom, left) = panel_margin("bottom", true, panel_size);
+        assert_eq!(bottom, -48);
+        assert_eq!(top + left + right, 0);
+    }
+
+    #[test]
+    fn enum_ids_round_trip() {
+        for style in Style::ALL {
+            assert_eq!(Style::from_id(style.id()), style);
+        }
+        for mode in Mode::ALL {
+            assert_eq!(Mode::from_id(mode.id()), mode);
+        }
+        for edge in Edge::ALL {
+            assert_eq!(Edge::from_id(edge.id()), edge);
+        }
+        for scope in [
+            MonitorScope::Active,
+            MonitorScope::All,
+            MonitorScope::Output("eDP-1".into()),
+        ] {
+            assert_eq!(MonitorScope::from_id(&scope.id()), scope);
+        }
+    }
 }

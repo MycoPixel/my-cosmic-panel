@@ -2,7 +2,7 @@
 Name=My Cosmic Panel
 Comment=Configurable panel and dock applet for COSMIC
 Type=Application
-Icon=preferences-desktop-display
+Icon=com.mycopixel.MyCosmicPanel
 Exec=my-cosmic-panel
 Terminal=false
 StartupNotify=true

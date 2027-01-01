@@ -3,11 +3,14 @@
 A hybrid panel-and-dock project for the COSMIC desktop, written in Rust with
 [libcosmic](https://github.com/pop-os/libcosmic).
 
-**Status: early prototype (0.2.0).** The current executable is a COSMIC panel
-applet with a configuration popup, an illustrative layout preview, an
-independent floating dock window and an experimental Wayland layer-shell dock
-anchored to the bottom edge of the active output. It is not yet a complete
-replacement for `cosmic-panel`, and it does not yet track application windows.
+**Status: early prototype (0.2.0).** The applet now implements an anchored
+layer-shell panel and dock, running-window tracking and controls, workspace
+switching, live battery/network indicators, multi-monitor selection, auto-hide
+for both surfaces, keyboard/touch interactions, installation tooling, Fedora
+RPM and Debian package definitions, and a GitHub Actions workflow that builds
+RPM and DEB artifacts. It is still not a complete replacement for
+`cosmic-panel`, and the COSMIC-specific runtime behavior needs validation on a
+live COSMIC/Wayland session.
 
 ## Direction
 
@@ -29,18 +32,65 @@ The configuration preview includes visual presets for **COSMIC**, **macOS**,
 
 ## Current prototype
 
-- Native COSMIC applet entry point and configuration popup; the dock launcher button opens the application/favorites manager.
+- Native COSMIC applet entry point, configuration popup and `--version`/`--help`
+  command-line output.
 - Hybrid, Dock-only and Panel-only mode selection.
-- COSMIC, macOS, Windows and GNOME appearance selection in the preview.
-- Configurable clock, workspace-switcher and compact-icon preview options.
-- Settings loaded from and saved to `cosmic-config`.
-- Live local clock in the preview.
-- Persistent application favorites, selectable from the full installed-app catalog with live name search and a scrollable list.
-- Manual refresh of the installed-application catalog without restarting the applet.
-- An experimental Wayland layer-shell dock anchored to the bottom edge of the active output, with pointer-triggered auto-hide and the independent floating-window fallback.
-- An independent floating dock window with a content-aware opening width, pinned-app launching and close controls.
+- COSMIC, macOS, Windows and GNOME appearance selection in the preview and
+  surfaces.
+- Settings loaded from and saved to `cosmic-config` (config version 4 keeps
+  existing v3 values and fills in new fields with defaults).
+- Configurable clock, workspace switcher, compact icons and running-app
+  indicators.
+- Persistent application favorites, selectable from the installed-app catalog
+  with live name search, manual refresh, reordering controls and compatibility
+  matching against Wayland `app_id` values.
+- Clicking a pinned app that is already running focuses its window instead of
+  launching another instance.
+- Wayland layer-shell panel with selectable **top, bottom, left or right**
+  edge/position, optional space reservation and auto-hide.
+- Wayland layer-shell dock and an independent floating dock window fallback.
+- Auto-hide for the dock and panel: when hidden, a four-pixel trigger strip
+  stays on the configured edge so pointer entry or touch reveals the surface
+  again. Changes to panel edge, auto-hide and monitor selection are applied to
+  open anchored surfaces automatically.
+- Multi-monitor output selection for both panel and dock: active output, all
+  outputs (one layer surface per reported output), or a specific output from
+  the live Wayland output list. Output hotplug events update the list and
+  recreate affected surfaces.
+- Running-window tracking through `ext-foreign-toplevel-list` and
+  `zcosmic-toplevel-info`, with active/minimized state and per-app indicators
+  in the dock/panel and popup window list.
+- Window activation and close through `zcosmic-toplevel-management`, gated by
+  the capabilities advertised by the compositor.
+- Workspace controls through the `ext-workspace` protocol, including clicking
+  workspace buttons and switching with `Ctrl+1` through `Ctrl+9`.
+- Live battery/power and network status read from `/sys/class/power_supply`
+  and `/sys/class/net`, refreshed every five seconds.
+- Keyboard shortcuts while the applet or popup has focus: `Esc` closes the
+  popup, `F1` or `Ctrl+L` toggles it, `Ctrl+R` refreshes the application
+  catalog, and `Ctrl+1`–`Ctrl+9` activates a workspace. Touch presses reveal
+  auto-hidden surfaces.
+- Packaging and lifecycle tooling: `Makefile` install/uninstall targets,
+  desktop/AppStream/icon installation, a Fedora RPM spec, Debian package
+  builder, a runtime smoke test script and a GitHub Actions package workflow
+  that uploads RPM/DEB artifacts (and attaches them to tagged releases).
 
-The panel remains a preview. The anchored dock uses the Wayland layer-shell protocol and therefore depends on compositor support; the undecorated floating window remains available as a manual fallback. Dock auto-hide is an initial experimental implementation and still needs runtime validation on COSMIC/Wayland. The dock launcher now opens the application/favorites manager, but it is not yet a dedicated full-screen application grid. Workspace labels and network/power indicators remain illustrative placeholders. Window tracking, workspace control, system indicators, panel auto-hide and multi-monitor behavior are not implemented.
+### Known limitations and validation status
+
+- The anchored panel/dock require a compositor with `wlr-layer-shell` support.
+  Window and workspace controls require the corresponding COSMIC/ext Wayland
+  protocols; the popup reports when a capability is unavailable.
+- The local development environment used for this revision has no COSMIC or
+  live Wayland session. Compilation, unit tests, desktop/AppStream validation,
+  staged install/uninstall and the spec parser were checked here, but layer
+  anchoring, auto-hide reveal geometry, output hotplug, window focus/close,
+  workspace activation and touch behavior still need a real COSMIC session run
+  using `make runtime-test` and the manual checklist below.
+- The application/favorites manager is still a popup rather than a dedicated
+  full-screen application grid.
+- System indicators currently cover battery/power and wired/wireless network
+  presence; audio, Bluetooth, brightness and per-window thumbnails are out of
+  scope for this prototype.
 
 ## Build
 
@@ -48,8 +98,9 @@ Install Rust/Cargo, a C toolchain, pkg-config and the native development
 libraries required by libcosmic. On Fedora, a useful starting point is:
 
 ```bash
-sudo dnf install cargo rustc gcc gcc-c++ cmake pkgconf-pkg-config \
-  fontconfig-devel freetype-devel expat-devel libxkbcommon-devel wayland-devel
+sudo dnf install cargo rustc gcc gcc-c++ cmake pkgconf-pkg-config git \
+  fontconfig-devel freetype-devel expat-devel libxkbcommon-devel wayland-devel \
+  desktop-file-utils appstream
 ```
 
 Then:
@@ -57,19 +108,123 @@ Then:
 ```bash
 git clone https://github.com/MycoPixel/my-cosmic-panel.git
 cd my-cosmic-panel
-cargo check
+make check
+make test
 cargo run
 ```
 
 For an optimized build:
 
 ```bash
-cargo build --release
+make release
 ```
 
 Native dependencies can vary by Fedora and COSMIC release. Refer to the
 [libcosmic book](https://pop-os.github.io/libcosmic-book/) and the
 [official applet template](https://github.com/pop-os/cosmic-applet-template).
+
+## Install and uninstall
+
+The Makefile installs the binary, applet desktop entry, AppStream metadata and
+scalable icon under `/usr` by default. Use `DESTDIR` for staged packaging tests
+or `PREFIX` for a custom prefix:
+
+```bash
+# Install into the live system (use sudo if /usr is not writable by your user)
+make install
+
+# Staged install for inspection or packaging
+make install DESTDIR="$PWD/pkg" PREFIX=/usr
+
+# Remove installed files (user configuration is intentionally left in place)
+make uninstall
+
+# Remove files from the staging directory
+make uninstall DESTDIR="$PWD/pkg" PREFIX=/usr
+```
+
+`make install` also refreshes the desktop database and icon cache when the
+required tools are available. The COSMIC applet is then discoverable from the
+COSMIC panel's applet list; search for **My Cosmic Panel**.
+
+### Fedora RPM packaging
+
+A Fedora spec is provided at `packaging/my-cosmic-panel.spec`, along with
+`make dist` (source tarball) and `make rpm` targets:
+
+```bash
+sudo dnf install rpm-build cargo rust desktop-file-utils appstream \
+  git make gcc gcc-c++ cmake pkgconf-pkg-config fontconfig-devel freetype-devel \
+  expat-devel libxkbcommon-devel wayland-devel wayland-protocols-devel
+make dist
+make rpm
+```
+
+The resulting RPM is written under `dist/rpmbuild/RPMS/`. Because libcosmic is
+currently pulled from a Git dependency, the spec invokes Cargo directly rather
+than Fedora's offline `cargo-rpm-macros` registry flow; `make rpm` therefore
+needs network access to fetch Cargo's dependency cache. Verify the generated
+spec and metadata with:
+
+```bash
+rpmspec --parse packaging/my-cosmic-panel.spec
+desktop-file-validate resources/com.mycopixel.MyCosmicPanel.desktop
+appstreamcli validate --no-net resources/com.mycopixel.MyCosmicPanel.metainfo.xml
+```
+
+### Debian/Ubuntu packaging
+
+Build a `.deb` with the shared Makefile install layout:
+
+```bash
+# dpkg-deb is provided by the dpkg package
+make deb
+```
+
+The package is written to `dist/deb/my-cosmic-panel_<version>_<architecture>.deb`.
+It installs the same binary, desktop entry, AppStream metadata and scalable
+icon as `make install`. The script reads the version from `Cargo.toml` and uses
+`dpkg --print-architecture` for the package architecture.
+
+### GitHub Actions packages
+
+`.github/workflows/packages.yml` builds both packages on pushes and pull
+requests:
+
+- **Fedora RPM** job: builds the source tarball and RPM in a `fedora:latest`
+  container, validates the RPM metadata/contents and uploads the RPM artifact.
+- **Debian package** job: builds the release binary and `.deb` on Ubuntu,
+  validates it with `dpkg-deb` and uploads the DEB artifact.
+
+Pushing a tag such as `v0.2.0` additionally creates/updates a GitHub Release and
+attaches the generated `.rpm` and `.deb` files.
+
+## Runtime testing
+
+`make runtime-test` builds the release binary and runs
+`scripts/runtime-test.sh`. The script always checks `--version`, `--help`,
+desktop-file validation and AppStream metadata. When `WAYLAND_DISPLAY` points
+at a live Wayland socket it launches the applet for eight seconds
+(`MY_COSMIC_PANEL_TEST_SECONDS` overrides this), fails on a panic or early
+exit, and checks that application initialization was reached. Set
+`REQUIRE_WAYLAND=1` to make the script fail rather than skip when no Wayland
+session is present.
+
+After the smoke test, verify manually in a COSMIC session:
+
+1. Add **My Cosmic Panel** from the panel's applet picker.
+2. Open the popup and change style, mode, panel edge, dock/panel monitor,
+   auto-hide and running-indicator settings; open the anchored panel and dock.
+3. Move the pointer out of each auto-hidden surface, then enter the four-pixel
+   edge strip and confirm it reveals again; repeat with a touch press if
+   supported.
+4. With the popup or an anchored surface focused, test `Esc`, `F1`, `Ctrl+L`,
+   `Ctrl+R` and `Ctrl+1`–`Ctrl+9`.
+5. Launch and close real applications and confirm running indicators, window
+   focus, window close and workspace switching.
+6. On a multi-monitor setup, test Active, All outputs and each specific output
+   for the panel and dock, then disconnect/reconnect a display.
+7. Check that battery/charging and wired/wireless network labels update.
 
 ## Roadmap
 
@@ -83,12 +238,13 @@ Native dependencies can vary by Fedora and COSMIC release. Refer to the
 - [x] Add an initial experimental layer-shell dock anchored to the active output's bottom edge.
 - [x] Discover installed applications, pin favorites and launch pinned apps.
 - [x] Connect the dock launcher button to the application/favorites manager.
-- [ ] Add running-app indicators and window tracking.
+- [x] Add running-app indicators and window tracking (COSMIC runtime validation pending).
 - [x] Add an initial experimental pointer-triggered auto-hide option for the anchored dock (runtime validation pending).
-- [ ] Implement panel layout, edge/position and panel auto-hide.
-- [ ] Connect workspace controls and system status indicators.
-- [ ] Add multi-monitor support and keyboard/touch interactions.
-- [ ] Add Fedora packaging, install/uninstall and runtime testing.
+- [x] Implement panel layout, edge/position and panel auto-hide (layer-shell runtime validation pending).
+- [x] Connect workspace controls and system status indicators (Wayland protocol runtime validation pending).
+- [x] Add multi-monitor support and keyboard/touch interactions (multi-output runtime validation pending).
+- [x] Add Fedora packaging, install/uninstall and runtime testing (COSMIC session run pending).
+- [x] Add Debian packaging and GitHub Actions RPM/DEB artifacts.
 
 ## License
 
