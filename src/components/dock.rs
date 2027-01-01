@@ -27,6 +27,7 @@ pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Mess
             &config.favorites,
             data.windows,
             config.show_running_indicators,
+            matches!(config.dock_edge.as_str(), "left" | "right"),
         ),
     ];
 
@@ -65,8 +66,14 @@ pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Mess
 }
 
 pub(crate) fn preview(data: &ViewData<'_>, style: &str) -> Element<'static, Message> {
+    let edge = match data.config.dock_edge.as_str() {
+        "top" => "TOP",
+        "left" => "LEFT · VERTICAL",
+        "right" => "RIGHT · VERTICAL",
+        _ => "BOTTOM",
+    };
     widget::column(vec![])
-        .push(widget::text(label(style)).size(10))
+        .push(widget::text(format!("{} · {edge}", label(style))).size(10))
         .push(surface(data, style))
         .into()
 }
