@@ -14,4 +14,4 @@ cosmic-config = { git = "https://github.com/pop-os/libcosmic.git" }
 
 [dependencies.libcosmic]
 git = "https://github.com/pop-os/libcosmic.git"
-features = ["applet", "applet-token", "dbus-config", "multi-window", "tokio", "wayland", "winit"]
+features = ["applet", "applet-token", "dbus-config", "desktop", "multi-window", "tokio", "wayland", "winit"]

@@ -1,6 +1,7 @@
 mod app;
-mod components;
+mod apps;
 mod config;
+mod components;
 
 fn main() -> cosmic::iced::Result {
     cosmic::applet::run::<app::AppModel>(())

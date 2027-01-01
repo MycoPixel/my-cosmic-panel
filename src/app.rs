@@ -46,6 +46,7 @@ pub struct AppModel {
     config_handler: Option<cosmic_config::Config>,
     config_status: Option<String>,
     clock_text: String,
+    installed_applications: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -91,12 +92,16 @@ impl cosmic::Application for AppModel {
             }
         };
 
+        let installed_applications = crate::apps::discover_installed_applications();
+        eprintln!("My Cosmic Panel: discovered {} installed applications", installed_applications.len());
+
         (Self {
             core,
             config,
             config_handler,
             config_status: None,
             clock_text: current_local_time(),
+            installed_applications,
             ..Default::default()
         }, Task::none())
     }
@@ -171,14 +176,17 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
             .push(widget::divider::horizontal::default())
-            .push(panel_preview(&self.config, &self.clock_text));
+            .push(panel_preview(&self.config, &self.clock_text, &self.installed_applications));
 
         if let Some(status) = &self.config_status {
             content = content.push(widget::text(status.clone()).size(10));
         }
 
         content = content
-            .push(widget::text("The clock is live. Application launching, workspace switching and system status are not connected yet.").size(10))
+            .push(widget::text(format!(
+                "Detected {} installed applications. Launching and running-app tracking are not connected yet.",
+                self.installed_applications.len()
+            )).size(10))
             .spacing(10);
         self.core.applet.popup_container(content).into()
     }

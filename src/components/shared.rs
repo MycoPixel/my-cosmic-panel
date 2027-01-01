@@ -11,17 +11,23 @@ pub(crate) fn launcher(style: &str) -> Element<'static, Message> {
     widget::text(label).size(11).into()
 }
 
-pub(crate) fn applications(compact_icons: bool, style: &str) -> Element<'static, Message> {
-    let label = match (style, compact_icons) {
-        ("macos", true) => "F  S  T",
-        ("macos", false) => "Finder   Safari   Terminal",
-        ("windows", true) => "[E] [B] [T]",
-        ("windows", false) => "Explorer   Browser   Terminal",
-        ("gnome", true) => "F   W   T",
-        ("gnome", false) => "Files   Web   Terminal",
-        (_, true) => "F · B · T",
-        (_, false) => "Files · Browser · Terminal",
+pub(crate) fn applications(
+    installed_applications: &[String],
+    compact_icons: bool,
+    _style: &str,
+) -> Element<'static, Message> {
+    let visible: Vec<&str> = installed_applications
+        .iter()
+        .take(if compact_icons { 6 } else { 4 })
+        .map(String::as_str)
+        .collect();
+
+    let label = if visible.is_empty() {
+        "No applications found".to_string()
+    } else {
+        visible.join(if compact_icons { " · " } else { "   " })
     };
+
     widget::text(label).size(11).into()
 }
 

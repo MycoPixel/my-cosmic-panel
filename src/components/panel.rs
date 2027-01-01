@@ -12,6 +12,7 @@ fn bar(
     show_applications: bool,
     clock_text: &str,
     style: &str,
+    installed_applications: &[String],
 ) -> Element<'static, Message> {
     let mut contents = widget::row(vec![]);
     let mut has_component = false;
@@ -25,7 +26,7 @@ fn bar(
         if has_component {
             contents = contents.push(separator(style));
         }
-        contents = contents.push(applications(config.compact_icons, style));
+        contents = contents.push(applications(installed_applications, config.compact_icons, style));
         has_component = true;
     }
 
@@ -63,8 +64,9 @@ pub(crate) fn preview(
     config: &Config,
     clock_text: &str,
     style: &str,
+    installed_applications: &[String],
 ) -> Element<'static, Message> {
-    bar("PANEL · FULL WIDTH", config, true, true, clock_text, style)
+    bar("PANEL · FULL WIDTH", config, true, true, clock_text, style, installed_applications)
 }
 
 pub(crate) fn preview_hybrid(
@@ -72,5 +74,5 @@ pub(crate) fn preview_hybrid(
     clock_text: &str,
     style: &str,
 ) -> Element<'static, Message> {
-    bar("PANEL · FULL WIDTH", config, false, false, clock_text, style)
+    bar("PANEL · FULL WIDTH", config, false, false, clock_text, style, &[])
 }

@@ -17,11 +17,12 @@ pub(crate) fn preview(
     config: &Config,
     clock_text: &str,
     style: &str,
+    installed_applications: &[String],
 ) -> Element<'static, Message> {
     let mut contents = widget::row(vec![])
         .push(launcher(style))
         .push(separator(style))
-        .push(applications(config.compact_icons, style));
+        .push(applications(installed_applications, config.compact_icons, style));
 
     if config.show_workspaces {
         contents = contents
