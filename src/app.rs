@@ -331,6 +331,7 @@ impl cosmic::Application for AppModel {
                 .on_press(Message::ToggleFavorite(path));
             application_rows = application_rows.push(
                 widget::row(vec![])
+                    .push(widget::icon::icon(application.icon.clone()).size(20))
                     .push(launch)
                     .push(favorite)
                     .spacing(6),
