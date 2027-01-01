@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=My Cosmic Panel
+Comment=Standalone configurable panel and dock for COSMIC Desktop
+Type=Application
+Icon=com.mycopixel.MyCosmicPanel
+Exec=my-cosmic-panel --standalone
+Terminal=false
+StartupNotify=true
+Categories=Utility;DesktopSettings;
