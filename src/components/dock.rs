@@ -17,9 +17,10 @@ fn label(style: &str) -> &'static str {
 
 pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Message> {
     let config = data.config;
+    let vertical = matches!(config.dock_edge.as_str(), "left" | "right");
     let mut parts: Vec<Element<'static, Message>> = vec![
         launcher(style),
-        separator(style),
+        separator(style, vertical),
         applications(
             data.installed_applications,
             config.compact_icons,
@@ -27,12 +28,12 @@ pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Mess
             &config.favorites,
             data.windows,
             config.show_running_indicators,
-            matches!(config.dock_edge.as_str(), "left" | "right"),
+            vertical,
         ),
     ];
 
     if config.show_workspaces {
-        parts.push(separator(style));
+        parts.push(separator(style, vertical));
         parts.push(workspaces(
             style,
             data.workspaces,
@@ -41,16 +42,16 @@ pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Mess
     }
 
     if config.show_clock {
-        parts.push(separator(style));
+        parts.push(separator(style, vertical));
         parts.push(clock(data.clock_text));
     }
 
-    parts.push(separator(style));
+    parts.push(separator(style, vertical));
     parts.push(status_area(style, data.system_status));
 
     let spacing = bar_spacing(style);
     let contents: Element<'static, Message> =
-        if matches!(config.dock_edge.as_str(), "left" | "right") {
+        if vertical {
             let mut column = widget::column(vec![]).spacing(spacing);
             for part in parts {
                 column = column.push(part);
