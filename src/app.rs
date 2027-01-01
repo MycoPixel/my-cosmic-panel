@@ -182,6 +182,8 @@ pub struct AppModel {
     installed_applications: Vec<crate::apps::InstalledApplication>,
     application_search: String,
     dock_window: Option<Id>,
+    settings_window: Option<Id>,
+    autostart_enabled: bool,
     layer_docks: Vec<ManagedSurface>,
     panels: Vec<ManagedSurface>,
     monitors: Vec<MonitorEntry>,
@@ -202,6 +204,10 @@ pub struct AppModel {
 #[derive(Debug, Clone)]
 pub enum Message {
     TogglePopup,
+    OpenSettings,
+    SettingsOpened(Id),
+    CloseSettings,
+    ToggleAutostart(bool),
     PopupClosed(Id),
     DismissPopup,
     SelectStyle(Style),
@@ -791,6 +797,11 @@ impl cosmic::Application for AppModel {
                 }
             };
 
+        let (autostart_enabled, autostart_note) = match crate::autostart::is_enabled() {
+            Ok(enabled) => (enabled, None),
+            Err(error) => (false, Some(format!("Autostart status unavailable: {error}"))),
+        };
+
         let installed_applications = crate::apps::discover_installed_applications();
         eprintln!(
             "My Cosmic Panel: discovered {} installed applications",
@@ -801,11 +812,12 @@ impl cosmic::Application for AppModel {
             core,
             config,
             config_handler,
-            config_status: None,
+            config_status: autostart_note,
             clock_text: current_local_time(),
             installed_applications,
             system_status: SystemStatus::read(),
             standalone,
+            autostart_enabled,
             ..Default::default()
         };
 
@@ -860,6 +872,10 @@ impl cosmic::Application for AppModel {
                 .push(widget::text("MY COSMIC PANEL").size(20))
                 .push(widget::text(status).size(12))
                 .push(widget::text("Your configured panel and dock surfaces are managed by this process.").size(11))
+                .push(
+                    widget::button::suggested("Open settings")
+                        .on_press(Message::OpenSettings),
+                )
                 .push(widget::divider::horizontal::default())
                 .push(panel_preview(&self.view_data()))
                 .spacing(12)
@@ -1032,6 +1048,13 @@ impl cosmic::Application for AppModel {
             .push(widget::text("PANEL MONITOR").size(12))
             .push(panel_monitors)
             .push(widget::divider::horizontal::default())
+            .push(widget::text("STARTUP").size(12))
+            .push(widget::settings::item(
+                "Start My Cosmic Panel when I log in",
+                widget::toggler(self.autostart_enabled).on_toggle(Message::ToggleAutostart),
+            ))
+            .push(widget::divider::horizontal::default())
+            .push(widget::text("PANEL AND DOCK").size(12))
             .push(widget::settings::item(
                 "Clock",
                 widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock),
@@ -1326,8 +1349,12 @@ impl cosmic::Application for AppModel {
                 .size(10),
             )
             .spacing(10);
-        let content = widget::scrollable(content).height(Length::Fixed(560.0));
-        self.core.applet.popup_container(content).into()
+        let content = widget::scrollable(content).height(Length::Fixed(720.0));
+        if self.standalone {
+            content.into()
+        } else {
+            self.core.applet.popup_container(content).into()
+        }
     }
 
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
@@ -1355,6 +1382,45 @@ impl cosmic::Application for AppModel {
         let mut follow_up_task = Task::none();
 
         match message {
+            Message::OpenSettings => {
+                if self.settings_window.is_none() {
+                    let (id, open_task) = window::open(window::Settings {
+                        size: cosmic::iced::Size::new(840.0, 760.0),
+                        resizable: true,
+                        ..Default::default()
+                    });
+                    self.settings_window = Some(id);
+                    return open_task.map(|id| cosmic::Action::App(Message::SettingsOpened(id)));
+                }
+            }
+            Message::SettingsOpened(id) => {
+                self.settings_window = Some(id);
+            }
+            Message::CloseSettings => {
+                if let Some(id) = self.settings_window {
+                    return window::close(id);
+                }
+            }
+            Message::ToggleAutostart(enabled) => {
+                let result = if enabled {
+                    crate::autostart::enable().map(|_| ())
+                } else {
+                    crate::autostart::disable()
+                };
+                match result {
+                    Ok(()) => {
+                        self.autostart_enabled = enabled;
+                        self.config_status = Some(if enabled {
+                            "Autostart enabled for this user".to_string()
+                        } else {
+                            "Autostart disabled for this user".to_string()
+                        });
+                    }
+                    Err(error) => {
+                        self.config_status = Some(format!("Could not update autostart: {error}"));
+                    }
+                }
+            }
             Message::TogglePopup => {
                 return if let Some(id) = self.popup.take() {
                     cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(id)
@@ -1579,13 +1645,16 @@ impl cosmic::Application for AppModel {
             }
             Message::DockOpened(_id) => {}
             Message::DockCloseRequested(id) => {
-                if self.dock_window == Some(id) {
+                if self.dock_window == Some(id) || self.settings_window == Some(id) {
                     return window::close(id);
                 }
             }
             Message::DockClosed(id) => {
                 if self.dock_window == Some(id) {
                     self.dock_window = None;
+                }
+                if self.settings_window == Some(id) {
+                    self.settings_window = None;
                 }
                 self.layer_docks.retain(|surface| surface.id != id);
                 self.panels.retain(|surface| surface.id != id);
