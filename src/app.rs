@@ -656,19 +656,19 @@ impl AppModel {
 
                     let (anchor, margin) = match edge.as_str() {
                         "top" => (
-                            Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                            Anchor::TOP,
                             IcedMargin { top: 16, ..Default::default() },
                         ),
                         "left" => (
-                            Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM,
+                            Anchor::LEFT,
                             IcedMargin { left: 16, ..Default::default() },
                         ),
                         "right" => (
-                            Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM,
+                            Anchor::RIGHT,
                             IcedMargin { right: 16, ..Default::default() },
                         ),
                         _ => (
-                            Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                            Anchor::BOTTOM,
                             IcedMargin { bottom: 16, ..Default::default() },
                         ),
                     };
