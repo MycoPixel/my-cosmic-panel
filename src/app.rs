@@ -219,7 +219,7 @@ impl cosmic::Application for AppModel {
             } else {
                 widget::button::text("↓").on_press(Message::MoveFavoriteDown(favorite.clone())).padding([2, 6])
             };
-            let row = widget::row(vec![])
+            let mut row = widget::row(vec![])
                 .push(widget::text(format!("{}. {}", index + 1, name)).size(11))
                 .push(up_button)
                 .push(down_button);
