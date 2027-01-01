@@ -61,6 +61,8 @@ pub enum Message {
     ToggleCompactIcons(bool),
     LaunchApplication(std::path::PathBuf),
     ToggleFavorite(String),
+    MoveFavoriteUp(String),
+    MoveFavoriteDown(String),
     SearchApplications(String),
     Tick,
 }
@@ -200,7 +202,31 @@ impl cosmic::Application for AppModel {
         if matching_count == 0 {
             application_rows = application_rows.push(widget::text("No matching applications").size(11));
         }
+        let mut pinned_rows = widget::column(vec![]).spacing(2);
+        for (index, favorite) in self.config.favorites.iter().enumerate() {
+            let name = self.installed_applications.iter()
+                .find(|application| application.desktop_file.to_string_lossy() == favorite.as_str())
+                .map(|application| application.name.clone())
+                .unwrap_or_else(|| std::path::Path::new(favorite).file_stem()
+                    .and_then(|value| value.to_str()).unwrap_or("Unknown application").to_string());
+            let mut row = widget::row(vec![])
+                .push(widget::text(format!("{}. {}", index + 1, name)).size(11))
+                .push(widget::button::text("↑").on_press(Message::MoveFavoriteUp(favorite.clone()))
+                    .padding([2, 6]).style(if index == 0 { cosmic::theme::Button::Text } else { cosmic::theme::Button::Standard }))
+                .push(widget::button::text("↓").on_press(Message::MoveFavoriteDown(favorite.clone()))
+                    .padding([2, 6]).style(if index + 1 == self.config.favorites.len() { cosmic::theme::Button::Text } else { cosmic::theme::Button::Standard }));
+            if index == 0 {
+                row = row.push(widget::text("First").size(9));
+            }
+            pinned_rows = pinned_rows.push(row.spacing(4));
+        }
+        if self.config.favorites.is_empty() {
+            pinned_rows = pinned_rows.push(widget::text("No pinned applications yet").size(10));
+        }
+
         content = content
+            .push(widget::text("PINNED ORDER").size(11))
+            .push(pinned_rows)
             .push(widget::text(format!(
                 "{} applications · {} pinned",
                 self.installed_applications.len(),
@@ -234,6 +260,8 @@ impl cosmic::Application for AppModel {
                 | Message::ToggleWorkspaces(_)
                 | Message::ToggleCompactIcons(_)
                 | Message::ToggleFavorite(_)
+                | Message::MoveFavoriteUp(_)
+                | Message::MoveFavoriteDown(_)
         );
 
         match message {
@@ -259,6 +287,20 @@ impl cosmic::Application for AppModel {
                     self.config.favorites.retain(|favorite| favorite != &path);
                 } else {
                     self.config.favorites.push(path);
+                }
+            }
+            Message::MoveFavoriteUp(path) => {
+                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
+                    if index > 0 {
+                        self.config.favorites.swap(index, index - 1);
+                    }
+                }
+            }
+            Message::MoveFavoriteDown(path) => {
+                if let Some(index) = self.config.favorites.iter().position(|favorite| favorite == &path) {
+                    if index + 1 < self.config.favorites.len() {
+                        self.config.favorites.swap(index, index + 1);
+                    }
                 }
             }
             Message::SearchApplications(query) => self.application_search = query,
