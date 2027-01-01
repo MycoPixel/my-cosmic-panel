@@ -90,6 +90,56 @@ fn map_dock_window_event(
     }
 }
 
+fn dock_window_size(
+    config: &Config,
+    installed_applications: &[crate::apps::InstalledApplication],
+) -> cosmic::iced::Size {
+    let style_spacing = match config.style.as_str() {
+        "macos" => 12.0,
+        "windows" => 5.0,
+        "gnome" => 8.0,
+        _ => 7.0,
+    };
+
+    let application_width = config.favorites.iter().filter_map(|favorite| {
+        installed_applications.iter().find(|application| {
+            application.desktop_file.to_string_lossy() == favorite.as_str()
+        })
+    }).map(|application| {
+        if config.compact_icons {
+            42.0
+        } else {
+            (application.name.chars().count().min(18) as f32 * 6.5 + 38.0).max(64.0)
+        }
+    }).sum::<f32>();
+
+    let application_count = config.favorites.iter().filter(|favorite| {
+        installed_applications.iter().any(|application| {
+            application.desktop_file.to_string_lossy() == favorite.as_str()
+        })
+    }).count();
+
+    let separators = 1.0
+        + if config.show_workspaces { 1.0 } else { 0.0 }
+        + if config.show_clock { 1.0 } else { 0.0 };
+    let mut width = 92.0
+        + application_width
+        + application_count.saturating_sub(1) as f32 * style_spacing
+        + separators * 14.0;
+
+    if config.show_workspaces {
+        width += 112.0;
+    }
+    if config.show_clock {
+        width += 64.0;
+    }
+    if application_count == 0 {
+        width += 180.0;
+    }
+
+    cosmic::iced::Size::new(width.clamp(320.0, 1400.0), 120.0)
+}
+
 fn current_local_time() -> String {
     chrono::Local::now().format("%H:%M").to_string()
 }
@@ -368,7 +418,7 @@ impl cosmic::Application for AppModel {
             Message::OpenDock => {
                 if self.dock_window.is_none() {
                     let (id, open_task) = window::open(window::Settings {
-                        size: cosmic::iced::Size::new(720.0, 120.0),
+                        size: dock_window_size(&self.config, &self.installed_applications),
                         resizable: false,
                         decorations: false,
                         ..Default::default()
