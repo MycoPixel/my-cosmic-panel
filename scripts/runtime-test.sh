@@ -24,9 +24,22 @@ pass "$version"
 "$BIN" --help | grep -q -- '--version' || fail "--help does not mention --version"
 pass "--help output"
 
+TEST_CONFIG_HOME="$(mktemp -d "${TMPDIR:-/tmp}/my-cosmic-panel-config.XXXXXX")"
+trap 'rm -rf "$TEST_CONFIG_HOME"' EXIT
+XDG_CONFIG_HOME="$TEST_CONFIG_HOME" "$BIN" --autostart-status | grep -q "disabled" || fail "autostart should initially be disabled"
+XDG_CONFIG_HOME="$TEST_CONFIG_HOME" "$BIN" --enable-autostart
+AUTOSTART_FILE="$TEST_CONFIG_HOME/autostart/my-cosmic-panel.desktop"
+test -f "$AUTOSTART_FILE" || fail "autostart file was not created"
+grep -q "Exec=my-cosmic-panel --standalone" "$AUTOSTART_FILE" || fail "autostart command is incorrect"
+XDG_CONFIG_HOME="$TEST_CONFIG_HOME" "$BIN" --autostart-status | grep -q "enabled" || fail "autostart status did not report enabled"
+XDG_CONFIG_HOME="$TEST_CONFIG_HOME" "$BIN" --disable-autostart
+test ! -e "$AUTOSTART_FILE" || fail "autostart file was not removed"
+pass "XDG autostart enable/status/disable"
+
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$ROOT/resources/$APP_ID.desktop"
-    pass "desktop file validation"
+    desktop-file-validate "$ROOT/resources/my-cosmic-panel.desktop"
+    pass "applet and standalone desktop file validation"
 else
     skip "desktop-file-validate is not installed"
 fi
