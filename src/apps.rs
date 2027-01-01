@@ -27,6 +27,6 @@ pub fn discover_installed_applications() -> Vec<InstalledApplication> {
             .collect();
 
     applications.sort_by_key(|application| application.name.to_lowercase());
-    applications.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
+    applications.dedup_by(|a, b| a.desktop_file == b.desktop_file);
     applications
 }
