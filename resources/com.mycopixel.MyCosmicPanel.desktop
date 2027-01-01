@@ -1,9 +1,9 @@
 [Desktop Entry]
 Name=My Cosmic Panel
-Comment=Configurable panel and dock applet for COSMIC
+Comment=Optional COSMIC panel launcher for the independent desktop runtime
 Type=Application
 Icon=com.mycopixel.MyCosmicPanel
-Exec=my-cosmic-panel
+Exec=my-cosmic-panel --applet
 Terminal=false
 StartupNotify=true
 Categories=COSMIC;
