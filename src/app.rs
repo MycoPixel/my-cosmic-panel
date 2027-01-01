@@ -264,7 +264,8 @@ fn map_window_event(
 ) -> Option<Message> {
     if let cosmic::iced::Event::Window(window_event) = event {
         match window_event {
-            window::Event::CloseRequested => Some(Message::DockCloseRequested(id)),
+            // Close requests are handled once by Application::on_close_requested.
+            window::Event::CloseRequested => None,
             window::Event::Closed => Some(Message::DockClosed(id)),
             window::Event::Opened { size, .. } | window::Event::Resized(size) => {
                 Some(Message::SurfaceResized(id, size))
@@ -920,9 +921,9 @@ impl cosmic::Application for AppModel {
             // settings or floating-dock window is still open, simply closing
             // the main window would otherwise keep the owning process alive.
             Some(Message::ExitStandalone)
-        } else if self.standalone
-            && (self.settings_window == Some(id) || self.dock_window == Some(id))
-        {
+        } else if self.settings_window == Some(id) || self.dock_window == Some(id) {
+            // Let update close each secondary window exactly once. Its Closed
+            // event clears the matching ID from the model.
             Some(Message::DockCloseRequested(id))
         } else {
             Some(Message::PopupClosed(id))
