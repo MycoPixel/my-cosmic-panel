@@ -324,9 +324,16 @@ impl cosmic::Application for AppModel {
         }) {
             let path = application.desktop_file.to_string_lossy().into_owned();
             let pinned = self.config.favorites.contains(&path);
-            let label = if pinned { format!("★ {}", application.name) } else { format!("＋ {}", application.name) };
+            let launch = widget::button::text(application.name.clone())
+                .on_press(Message::LaunchApplication(application.desktop_file.clone()));
+            let favorite_label = if pinned { "★ Pinned" } else { "＋ Pin" };
+            let favorite = widget::button::text(favorite_label)
+                .on_press(Message::ToggleFavorite(path));
             application_rows = application_rows.push(
-                widget::button::text(label).on_press(Message::ToggleFavorite(path)),
+                widget::row(vec![])
+                    .push(launch)
+                    .push(favorite)
+                    .spacing(6),
             );
             matching_count += 1;
         }
