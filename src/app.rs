@@ -1524,8 +1524,7 @@ impl cosmic::Application for AppModel {
                 let mut surface_tasks = Vec::new();
                 if let Some(popup) = self.popup.take() {
                     surface_tasks.push(
-                        cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(popup)
-                            .map(cosmic::Action::App),
+                        cosmic::iced::platform_specific::shell::wayland::commands::popup::destroy_popup(popup),
                     );
                 }
                 for surface in std::mem::take(&mut self.layer_docks) {
