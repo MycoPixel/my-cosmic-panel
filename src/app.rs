@@ -316,7 +316,11 @@ impl cosmic::Application for AppModel {
         let mut application_rows = widget::column(vec![]).spacing(2);
         let mut matching_count = 0;
         for application in self.installed_applications.iter().filter(|application| {
-            search_query.is_empty() || application.name.to_lowercase().contains(&search_query)
+            search_query.is_empty()
+                || application.name.to_lowercase().contains(&search_query)
+                || application.desktop_file.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.to_lowercase().contains(&search_query))
         }) {
             let path = application.desktop_file.to_string_lossy().into_owned();
             let pinned = self.config.favorites.contains(&path);
