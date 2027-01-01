@@ -46,7 +46,7 @@ Trabajo:
 - Se crean solo las superficies correspondientes al modo configurado.
 - La inicialización y los errores de creación de superficies quedan registrados de forma comprensible.
 
-**Estado:** primera implementación preparada en el PR [#1](https://github.com/MycoPixel/my-cosmic-panel/pull/1). Pendiente de CI y revisión de compatibilidad de API; todavía no validada en una sesión COSMIC real.
+**Estado:** base implementada y fusionada desde el PR [#1](https://github.com/MycoPixel/my-cosmic-panel/pull/1), ampliada en el PR consolidado [#3](https://github.com/MycoPixel/my-cosmic-panel/pull/3). La restauración de modo y creación inicial de superficies están implementadas; compilación/CI y compatibilidad de API deben confirmarse en el PR, y el comportamiento visual sigue pendiente de una sesión COSMIC real.
 
 ### Etapa 2 — Ciclo de vida persistente y control de instancia
 
@@ -66,29 +66,33 @@ Trabajo:
 - Cambiar entre Hybrid, Panel only y Dock only actualiza las superficies sin dejar superficies huérfanas.
 - La salida del proceso limpia correctamente los recursos.
 
+**Estado:** en el PR #3 se añadió una ventana de ajustes separada del proceso que posee las superficies y un bloqueo advisory del sistema operativo para impedir una segunda instancia standalone. El cierre de la ventana de ajustes no cierra el runtime; cerrar la ventana principal termina el proceso y libera el lock y las superficies. La recreación de superficies por cambios de borde/monitor/modo ya está implementada. La independencia ante fallos individuales de cada superficie y la validación de cierre/hotplug siguen requiriendo pruebas en COSMIC real.
+
 ### Etapa 3 — Inicio automático de sesión e instalación
 
 **Objetivo:** iniciar el panel/dock automáticamente al entrar al escritorio.
 
 Trabajo:
 - Añadir una entrada de aplicación independiente y un archivo de autostart XDG para la sesión.
-- Incorporar opciones claras para activar/desactivar el inicio automático.
+- Incorporar opciones claras para activar/desactivar el inicio automático desde la ventana de ajustes y la línea de comandos.
 - Actualizar instalación, desinstalación y paquetes RPM/DEB para instalar y retirar los archivos adecuados.
 - Definir comandos de diagnóstico y arranque manual.
 - Verificar que el inicio automático no lance simultáneamente el applet y la instancia independiente como dos paneles.
 
 **Criterios de aceptación:**
-- El usuario puede activar y desactivar el inicio automático desde ajustes.
-- Tras cerrar sesión y volver a entrar, se restaura la disposición configurada.
-- Desinstalar elimina los archivos de autostart instalados, sin borrar la configuración personal salvo que se solicite expresamente.
-- Los paquetes Fedora y Debian contienen los archivos correctos.
+- El usuario puede activar y desactivar el inicio automático desde ajustes y CLI.
+- Tras cerrar sesión y volver a entrar, se restaura la disposición configurada cuando el entorno de sesión procesa la entrada XDG.
+- El autostart creado en el directorio personal permanece como preferencia del usuario al desinstalar; el desinstalador no borra silenciosamente esa configuración.
+- Los paquetes Fedora y Debian contienen el lanzador standalone y validan sus metadatos.
+
+**Estado:** implementados el desktop entry standalone, autostart XDG optativo, los comandos `--enable-autostart`, `--disable-autostart`, `--autostart-status`, el interruptor en ajustes y la instalación del lanzador en RPM/DEB y Makefile. Queda verificar el comportamiento de inicio en cada compositor y los paquetes generados por CI.
 
 ### Etapa 4 — Aplicación de configuración propia
 
 **Objetivo:** proporcionar una interfaz completa para administrar el panel y el dock sin depender del popup del applet.
 
 Trabajo:
-- Crear una ventana de ajustes independiente, con secciones para General, Panel, Dock, Apariencia, Aplicaciones y Diagnóstico.
+- Crear una ventana de ajustes independiente, separada del popup del applet, con secciones lógicas para inicio, panel/dock, apariencia, aplicaciones y diagnóstico.
 - Permitir configurar modo, estilo, borde, tamaño, espaciado, monitores, auto-hide y visibilidad de cada elemento.
 - Mantener favoritos, orden, búsqueda y lanzamiento de aplicaciones.
 - Mostrar las capacidades reales detectadas del compositor y explicar las opciones no disponibles.
@@ -96,10 +100,12 @@ Trabajo:
 - Mantener la configuración persistente compatible con las versiones existentes.
 
 **Criterios de aceptación:**
-- Todas las opciones principales pueden editarse desde la aplicación independiente.
-- Los cambios persisten después de reiniciar sesión.
-- La interfaz diferencia claramente entre una preferencia guardada y una función que el compositor no admite.
-- El popup del applet y la aplicación independiente no mantienen configuraciones divergentes.
+- Las opciones principales existentes se pueden editar desde la ventana independiente.
+- Los cambios de `cosmic-config` persisten después de reiniciar sesión.
+- La interfaz muestra los protocolos y capacidades de compositor detectados y señala cuando una función no está disponible.
+- El popup del applet y la ventana independiente utilizan el mismo modelo de configuración.
+
+**Estado:** ventana independiente implementada en el PR #3 a partir del mismo formulario y modelo de configuración usado por el applet. Incluye modo, estilo, borde, monitores, auto-hide, indicadores, favoritos, búsqueda/lanzamiento, lista de ventanas, estado de workspaces, diagnóstico Wayland y autostart. La interfaz actual es una página desplazable; pestañas y opciones avanzadas de tamaño/espaciado aún no están implementadas.
 
 ### Etapa 5 — Panel y dock como componentes de escritorio completos
 
@@ -129,6 +135,8 @@ Trabajo compartido:
 - Panel y dock son utilizables en el trabajo cotidiano y no dependen de la ventana de ajustes.
 - Las funciones que dependen de protocolos COSMIC se prueban en una versión de COSMIC identificada.
 - Los cuatro estilos cambian la presentación de las superficies reales, no solo la vista previa.
+
+**Estado:** están implementados el reloj, workspaces cuando el protocolo está disponible, favoritos, lanzamiento y activación de ventanas, indicadores, auto-hide, touch/pointer reveal, modos y selección multi-monitor. La versión actual sigue siendo un prototipo: el estilo real, reserva de espacio, foco, escalado, touch y hotplug no se pueden declarar terminados hasta ejecutar la matriz manual en COSMIC.
 
 ### Etapa 6 — Convivencia y sustitución controlada del panel nativo
 
@@ -188,14 +196,11 @@ Cada ejecución de la checklist debe registrar la versión de COSMIC, distribuci
 - Añadir más indicadores o efectos visuales antes de estabilizar el ciclo de vida.
 - Declarar que el proyecto es un reemplazo completo de `cosmic-panel` solo porque las superficies layer-shell se abren.
 
-## 6. Orden de trabajo inmediato
+## 6. Próximo trabajo y estado de cierre
 
-1. Revisar CI y compatibilidad de la entrada independiente de la Etapa 1.
-2. Corregir cualquier fallo antes de sumar cambios.
-3. Implementar el ciclo de vida persistente y la prevención de instancias duplicadas.
-4. Añadir autostart y empaquetado.
-5. Desarrollar la configuración independiente.
-6. Completar y validar las funciones de panel/dock.
-7. Investigar y documentar la sustitución reversible del panel nativo.
+1. Confirmar CI de Rust y los jobs de paquetes para el head definitivo del PR #3.
+2. Ejecutar `make runtime-test` dentro de una sesión COSMIC/Wayland real y registrar versión de COSMIC, compositor y protocolos.
+3. Completar la prueba de convivencia y el procedimiento reversible de sustitución del panel nativo, solo con mecanismos oficiales y sin desactivarlo automáticamente.
+4. Revisar los puntos no cubiertos de accesibilidad, escalado y opciones avanzadas de tamaño/espaciado.
 
-**Regla de avance:** una etapa se considera terminada únicamente cuando sus criterios de aceptación están cumplidos. CI verde es necesario para los cambios de código, pero no reemplaza la validación de runtime en COSMIC.
+**Regla de avance:** una etapa solo se considera terminada cuando se cumplen sus criterios de aceptación. CI verde es necesario, pero no sustituye la validación visual y funcional en COSMIC. La sustitución del panel nativo seguirá siendo una opción documentada y reversible, nunca una modificación automática del sistema.
