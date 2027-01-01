@@ -38,3 +38,13 @@ impl Default for Config {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn dock_edge_defaults_to_bottom() {
+        assert_eq!(Config::default().dock_edge, "bottom");
+    }
+}
