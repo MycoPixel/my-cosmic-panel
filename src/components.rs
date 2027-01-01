@@ -29,6 +29,19 @@ pub fn panel_preview(
     preview.spacing(8).into()
 }
 
+/// Builds the content of the Wayland layer-shell dock.
+pub fn dock_layer_surface(
+    config: &Config,
+    clock_text: &str,
+    installed_applications: &[InstalledApplication],
+) -> Element<'static, Message> {
+    widget::column(vec![])
+        .push(dock::surface(config, clock_text, config.style.as_str(), installed_applications))
+        .push(widget::button::text("Close anchored dock").on_press(Message::CloseLayerDock))
+        .spacing(4)
+        .into()
+}
+
 /// Builds the standalone floating dock window.
 pub fn dock_window(
     config: &Config,

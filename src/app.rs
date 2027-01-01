@@ -49,6 +49,7 @@ pub struct AppModel {
     installed_applications: Vec<crate::apps::InstalledApplication>,
     application_search: String,
     dock_window: Option<Id>,
+    layer_dock: Option<Id>,
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +68,8 @@ pub enum Message {
     SearchApplications(String),
     RefreshApplications,
     OpenDock,
+    OpenLayerDock,
+    CloseLayerDock,
     DockOpened(Id),
     DockCloseRequested(Id),
     DockClosed(Id),
@@ -260,6 +263,11 @@ impl cosmic::Application for AppModel {
             .push(widget::settings::item("Clock", widget::toggler(self.config.show_clock).on_toggle(Message::ToggleClock)))
             .push(widget::settings::item("Workspace switcher", widget::toggler(self.config.show_workspaces).on_toggle(Message::ToggleWorkspaces)))
             .push(widget::settings::item("Compact icons", widget::toggler(self.config.compact_icons).on_toggle(Message::ToggleCompactIcons)))
+            .push(if self.layer_dock.is_some() {
+                widget::button::text("Close anchored dock").on_press(Message::CloseLayerDock)
+            } else {
+                widget::button::text("Open anchored dock (Wayland)").on_press(Message::OpenLayerDock)
+            })
             .push({
                 let dock_control: Element<'_, Message> = if self.dock_window.is_some() {
                     widget::button::text("Close independent dock")
@@ -414,6 +422,45 @@ impl cosmic::Application for AppModel {
                     "Application catalog refreshed: {} applications found",
                     self.installed_applications.len()
                 ));
+            }
+            Message::OpenLayerDock => {
+                if self.layer_dock.is_none() {
+                    let id = Id::unique();
+                    self.layer_dock = Some(id);
+                    let action = cosmic::surface::action::app_layer_shell(
+                        |_| cosmic::surface::action::LiveSettings::default(),
+                        move |_| {
+                            use cosmic::cctk::sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
+                            use cosmic::iced::platform_specific::shell::wayland::commands::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
+
+                            SctkLayerSurfaceSettings {
+                                id,
+                                layer: Layer::Top,
+                                keyboard_interactivity: KeyboardInteractivity::None,
+                                anchor: Anchor::BOTTOM,
+                                output: IcedOutput::Active,
+                                namespace: "my-cosmic-panel-dock".to_string(),
+                                size: None,
+                                exclusive_zone: 0,
+                                ..Default::default()
+                            }
+                        },
+                        Some(Box::new(|app: &AppModel| {
+                            crate::components::dock_layer_surface(
+                                &app.config,
+                                &app.clock_text,
+                                &app.installed_applications,
+                            ).map(cosmic::Action::App)
+                        })),
+                    );
+                    return Task::done(cosmic::Action::Surface(action));
+                }
+            }
+            Message::CloseLayerDock => {
+                if let Some(id) = self.layer_dock.take() {
+                    let action = cosmic::surface::action::destroy_layer_shell(id);
+                    return Task::done(cosmic::Action::Surface(action));
+                }
             }
             Message::OpenDock => {
                 if self.dock_window.is_none() {
