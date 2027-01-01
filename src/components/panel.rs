@@ -46,7 +46,7 @@ fn build_contents(
         if !parts.is_empty() {
             parts.push(separator(style));
         }
-        parts.push(workspaces(style, data.workspaces));
+        parts.push(workspaces(style, data.workspaces, vertical));
     }
     if config.show_clock {
         if !parts.is_empty() {
