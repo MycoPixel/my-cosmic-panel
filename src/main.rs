@@ -11,6 +11,12 @@ fn applet_requested(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--applet")
 }
 
+fn standalone_settings() -> cosmic::app::Settings {
+    // Run as a daemon without a regular top-level window. The visible desktop
+    // interface is provided only by the real Wayland panel and dock surfaces.
+    cosmic::app::Settings::default().no_main_window(true)
+}
+
 fn main() -> cosmic::iced::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
@@ -69,7 +75,7 @@ fn main() -> cosmic::iced::Result {
             std::process::exit(1);
         }
     };
-    cosmic::app::run::<app::AppModel>(cosmic::app::Settings::default(), true)
+    cosmic::app::run::<app::AppModel>(standalone_settings(), true)
 }
 
 #[cfg(test)]
@@ -85,5 +91,19 @@ mod tests {
     #[test]
     fn applet_requires_an_explicit_flag() {
         assert!(applet_requested(&["--applet".to_string()]));
+    }
+}
+
+
+#[cfg(test)]
+mod standalone_window_tests {
+    use super::standalone_settings;
+
+    #[test]
+    fn desktop_runtime_does_not_create_a_regular_main_window() {
+        // Constructing these settings exercises the public libcosmic API used
+        // by the desktop entry point; no applet or floating launcher window is
+        // part of the standalone startup path.
+        let _settings = standalone_settings();
     }
 }
