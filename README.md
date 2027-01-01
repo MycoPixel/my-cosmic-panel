@@ -148,7 +148,8 @@ These commands create or remove
 `~/.config/autostart/my-cosmic-panel.desktop` when `XDG_CONFIG_HOME` is not
 set). They do not require root and do not alter the applet entry or system
 configuration. Launch standalone mode manually with
-`my-cosmic-panel --standalone`.
+`my-cosmic-panel --standalone`. Closing the standalone runtime's main window
+ends the process and releases the panel/dock surfaces it owns.
 
 ## Install and uninstall
 
