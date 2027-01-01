@@ -3,7 +3,7 @@
 A hybrid panel-and-dock project for the COSMIC desktop, written in Rust with
 [libcosmic](https://github.com/pop-os/libcosmic).
 
-**Status: early prototype (0.2.2).** The primary entry point is a standalone
+**Status: early prototype (0.2.3).** The primary entry point is a standalone
 desktop application that owns the independent layer-shell panel and dock
 surfaces. The optional COSMIC applet is only a launcher for that application;
 it is not the panel itself. Runtime behavior still requires validation in a
@@ -266,7 +266,7 @@ requests:
 - **Debian package** job: builds the release binary and `.deb` on Ubuntu,
   validates it with `dpkg-deb` and uploads the DEB artifact.
 
-Pushing a tag such as `v0.2.1` additionally creates/updates a GitHub Release and
+Pushing a tag such as `v0.2.3` additionally creates/updates a GitHub Release and
 attaches the generated `.rpm` and `.deb` files.
 
 ## Runtime testing
