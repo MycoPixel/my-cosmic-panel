@@ -26,7 +26,7 @@ fn bar(
         if has_component {
             contents = contents.push(separator(style));
         }
-        contents = contents.push(applications(installed_applications, config.compact_icons, style));
+        contents = contents.push(applications(installed_applications, config.compact_icons, style, &config.favorites));
         has_component = true;
     }
 
