@@ -37,7 +37,7 @@ pub(crate) fn surface(data: &ViewData<'_>, style: &str) -> Element<'static, Mess
         parts.push(workspaces(
             style,
             data.workspaces,
-            matches!(config.dock_edge.as_str(), "left" | "right"),
+            vertical,
         ));
     }
 
